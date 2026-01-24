@@ -2,8 +2,8 @@
 set -euo pipefail
 
 MODE="${1:-}"
-if [[ "$MODE" != "native" && "$MODE" != "wasm" ]]; then
-  echo "Usage: $0 <native|wasm> [--p2p-port 9000] [--ws-port 3210] [--room default] [--renderer-port 5173] [--two]"
+if [[ "$MODE" != "native" ]]; then
+  echo "Usage: $0 <native> [--p2p-port 9000] [--ws-port 3210] [--room default] [--renderer-port 5173] [--ticket <doc-ticket>] [--two]"
   exit 1
 fi
 shift
@@ -13,6 +13,7 @@ WS_PORT=3210
 ROOM="default"
 RENDERER_PORT=5173
 TWO_INSTANCES=0
+DOC_TICKET=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -32,12 +33,16 @@ while [[ $# -gt 0 ]]; do
       RENDERER_PORT="$2"
       shift 2
       ;;
+    --ticket)
+      DOC_TICKET="$2"
+      shift 2
+      ;;
     --two|--two-instances)
       TWO_INSTANCES=1
       shift 1
       ;;
     --help|-h)
-      echo "Usage: $0 <native|wasm> [--p2p-port 9000] [--ws-port 3210] [--room default] [--renderer-port 5173] [--two]"
+      echo "Usage: $0 <native> [--p2p-port 9000] [--ws-port 3210] [--room default] [--renderer-port 5173] [--ticket <doc-ticket>] [--two]"
       exit 0
       ;;
     *)
@@ -59,7 +64,7 @@ if [[ "$MODE" == "native" ]] && ! command -v cargo >/dev/null; then
   exit 1
 fi
 
-if [[ ! -x "$ROOT_DIR/apps/renderer/node_modules/.bin/vite" ]]; then
+if [[ ! -x "$ROOT_DIR/apps/renderer/node_modules/.bin/vite" || ! -d "$ROOT_DIR/apps/renderer/node_modules/yjs" ]]; then
   echo "Installing renderer dependencies..."
   npm --prefix "$ROOT_DIR/apps/renderer" install
 fi
@@ -88,70 +93,88 @@ cleanup() {
 }
 trap cleanup EXIT
 
-if [[ "$MODE" == "wasm" ]]; then
-  if ! command -v wasm-pack >/dev/null; then
-    echo "wasm-pack not found. Install with: cargo install wasm-pack"
-    exit 1
-  fi
-  echo "Building wasm backend..."
-  wasm-pack build "$ROOT_DIR/backend" \
-    --target web \
-    --out-dir "$ROOT_DIR/apps/renderer/src/wasm" \
-    --out-name fire_moss_backend
-  export VITE_WASM_PKG_URL="/src/wasm/fire_moss_backend.js"
-fi
+is_port_open() {
+  local port="$1"
+  (echo >/dev/tcp/127.0.0.1/"$port") >/dev/null 2>&1
+}
+
+find_free_port() {
+  local port="$1"
+  while is_port_open "$port"; do
+    port=$((port + 1))
+  done
+  echo "$port"
+}
 
 export BACKEND_MODE="$MODE"
 export APP_ROOM="$ROOM"
 export VITE_BACKEND_MODE="$MODE"
 
+P2P_PORT="$(find_free_port "$P2P_PORT")"
+WS_PORT="$(find_free_port "$WS_PORT")"
+RENDERER_PORT="$(find_free_port "$RENDERER_PORT")"
+
 if [[ "$TWO_INSTANCES" -eq 1 ]]; then
-  P2P_PORT_2=$((P2P_PORT + 1))
-  WS_PORT_2=$((WS_PORT + 1))
-  RENDERER_PORT_2=$((RENDERER_PORT + 1))
-  DIAL_ADDR_2="/ip4/127.0.0.1/tcp/$P2P_PORT"
+  P2P_PORT_2="$(find_free_port $((P2P_PORT + 1)))"
+  WS_PORT_2="$(find_free_port $((WS_PORT + 1)))"
+  RENDERER_PORT_2="$(find_free_port $((RENDERER_PORT + 1)))"
 fi
 
-if [[ "$MODE" == "native" ]]; then
-  BACKEND_WS_URL_1="ws://127.0.0.1:$WS_PORT/ws"
-  BACKEND_WS_URL_2=""
-  if [[ "$TWO_INSTANCES" -eq 1 ]]; then
-    BACKEND_WS_URL_2="ws://127.0.0.1:$WS_PORT_2/ws"
+BACKEND_WS_URL_1="ws://127.0.0.1:$WS_PORT/ws"
+BACKEND_WS_URL_2=""
+if [[ "$TWO_INSTANCES" -eq 1 ]]; then
+  BACKEND_WS_URL_2="ws://127.0.0.1:$WS_PORT_2/ws"
+fi
+
+BACKEND_LOG_1="$(mktemp /tmp/fire-moss-backend-1.XXXX.log)"
+BACKEND_ARGS=(--p2p-port "$P2P_PORT" --ws-port "$WS_PORT" --room "$ROOM")
+if [[ -n "$DOC_TICKET" ]]; then
+  BACKEND_ARGS+=(--ticket "$DOC_TICKET")
+fi
+
+echo "Starting Rust backend on P2P port $P2P_PORT, WS port $WS_PORT..."
+stdbuf -oL -eL cargo run --manifest-path "$ROOT_DIR/backend/Cargo.toml" -- "${BACKEND_ARGS[@]}" > "$BACKEND_LOG_1" 2>&1 &
+BACKEND_PID_1=$!
+
+if [[ "$TWO_INSTANCES" -eq 1 ]]; then
+  if [[ -z "$DOC_TICKET" ]]; then
+    echo "Waiting for doc ticket from backend 1..."
+    for _ in {1..240}; do
+      DOC_TICKET="$(sed -n 's/.*Doc ticket (share this with peers): //p' "$BACKEND_LOG_1" | tail -n 1)"
+      if [[ -n "$DOC_TICKET" ]]; then
+        break
+      fi
+      sleep 0.25
+    done
+    if [[ -z "$DOC_TICKET" ]]; then
+      echo "Failed to read doc ticket from backend 1 (log: $BACKEND_LOG_1)"
+      exit 1
+    fi
+    echo "Doc ticket: $DOC_TICKET"
   fi
 
-  echo "Starting Rust backend on P2P port $P2P_PORT, WS port $WS_PORT..."
+  echo "Starting second Rust backend on P2P port $P2P_PORT_2, WS port $WS_PORT_2..."
   cargo run --manifest-path "$ROOT_DIR/backend/Cargo.toml" -- \
-    --p2p-port "$P2P_PORT" \
-    --ws-port "$WS_PORT" \
-    --room "$ROOM" &
-  BACKEND_PID_1=$!
-
-  if [[ "$TWO_INSTANCES" -eq 1 ]]; then
-    echo "Starting second Rust backend on P2P port $P2P_PORT_2, WS port $WS_PORT_2..."
-    cargo run --manifest-path "$ROOT_DIR/backend/Cargo.toml" -- \
-      --p2p-port "$P2P_PORT_2" \
-      --ws-port "$WS_PORT_2" \
-      --room "$ROOM" \
-      --dial "$DIAL_ADDR_2" &
-    BACKEND_PID_2=$!
-  fi
+    --p2p-port "$P2P_PORT_2" \
+    --ws-port "$WS_PORT_2" \
+    --room "$ROOM" \
+    --ticket "$DOC_TICKET" &
+  BACKEND_PID_2=$!
 fi
 
 echo "Starting Svelte dev server on port $RENDERER_PORT..."
-VITE_WASM_PKG_URL="${VITE_WASM_PKG_URL:-}" \
 VITE_BACKEND_MODE="$MODE" \
 VITE_BACKEND_WS_URL="${BACKEND_WS_URL_1:-}" \
 VITE_ROOM="$ROOM" \
-npm --prefix "$ROOT_DIR/apps/renderer" run dev -- --host 127.0.0.1 --port "$RENDERER_PORT" &
+npm --prefix "$ROOT_DIR/apps/renderer" run dev -- --host 127.0.0.1 --port "$RENDERER_PORT" --strictPort &
 RENDERER_PID_1=$!
 
 if [[ "$TWO_INSTANCES" -eq 1 ]]; then
   echo "Starting second Svelte dev server on port $RENDERER_PORT_2..."
-  VITE_WASM_PKG_URL="${VITE_WASM_PKG_URL:-}" \
   VITE_BACKEND_MODE="$MODE" \
   VITE_BACKEND_WS_URL="${BACKEND_WS_URL_2:-}" \
   VITE_ROOM="$ROOM" \
-  npm --prefix "$ROOT_DIR/apps/renderer" run dev -- --host 127.0.0.1 --port "$RENDERER_PORT_2" &
+  npm --prefix "$ROOT_DIR/apps/renderer" run dev -- --host 127.0.0.1 --port "$RENDERER_PORT_2" --strictPort &
   RENDERER_PID_2=$!
 fi
 
@@ -187,6 +210,7 @@ if [[ "$TWO_INSTANCES" -eq 1 ]]; then
   BACKEND_MODE="$MODE" \
   BACKEND_WS_URL="${BACKEND_WS_URL_1:-}" \
   APP_ROOM="$ROOM" \
+  ELECTRON_USER_DATA_DIR="/tmp/fire-moss-userdata-1" \
   ELECTRON_DEV_SERVER_URL="http://127.0.0.1:$RENDERER_PORT" \
   npm --prefix "$ROOT_DIR/apps/electron" run dev &
   ELECTRON_PID_1=$!
@@ -197,6 +221,7 @@ if [[ "$TWO_INSTANCES" -eq 1 ]]; then
   BACKEND_MODE="$MODE" \
   BACKEND_WS_URL="${BACKEND_WS_URL_2:-}" \
   APP_ROOM="$ROOM" \
+  ELECTRON_USER_DATA_DIR="/tmp/fire-moss-userdata-2" \
   ELECTRON_DEV_SERVER_URL="http://127.0.0.1:$RENDERER_PORT_2" \
   npm --prefix "$ROOT_DIR/apps/electron" run dev
 else
@@ -204,6 +229,7 @@ else
   BACKEND_MODE="$MODE" \
   BACKEND_WS_URL="${BACKEND_WS_URL_1:-}" \
   APP_ROOM="$ROOM" \
+  ELECTRON_USER_DATA_DIR="/tmp/fire-moss-userdata-1" \
   ELECTRON_DEV_SERVER_URL="http://127.0.0.1:$RENDERER_PORT" \
   npm --prefix "$ROOT_DIR/apps/electron" run dev
 fi

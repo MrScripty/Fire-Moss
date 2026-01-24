@@ -1,12 +1,12 @@
 # Fire-Moss
 
 Minimal P2P cursor-sharing prototype using:
-- Rust backend (`libp2p` gossipsub + mDNS)
+- Rust backend (Iroh gossip + Iroh docs KV-CRDT)
 - Electron shell
 - Svelte 5 renderer
 
 ## Structure
-- `backend/` Rust backend (native binary + wasm build)
+- `backend/` Rust backend (native binary)
 - `apps/renderer/` Svelte 5 UI
 - `apps/electron/` Electron main/preload
 - `launcher.sh` dev launcher
@@ -19,15 +19,18 @@ Install dependencies once:
 npm --prefix apps/renderer install
 npm --prefix apps/electron install
 
-# Rust deps
-rustup target add wasm32-unknown-unknown
-cargo install wasm-pack   # only for wasm mode
 ```
 
-Run native mode (full P2P via libp2p):
+Run native mode (full P2P via Iroh):
 
 ```bash
 ./launcher.sh native --p2p-port 9000 --ws-port 3210 --room demo
+```
+
+Start a second instance by passing the doc ticket printed by the first backend:
+
+```bash
+./launcher.sh native --room demo --ticket "<doc-ticket>"
 ```
 
 Run two instances automatically (same room, ports +1 for instance 2):
@@ -36,15 +39,9 @@ Run two instances automatically (same room, ports +1 for instance 2):
 ./launcher.sh native --room demo --two
 ```
 
-`--two` also auto-dials instance 2 to instance 1 on localhost to avoid mDNS flakiness.
-
-Run wasm mode (local BroadcastChannel shim):
-
-```bash
-./launcher.sh wasm --room demo
-```
+You can also use `--two-instances` as an alias for `--two`.
 
 ## Notes
-- Native mode uses mDNS for local peer discovery. It should connect automatically when both peers are on the same LAN.
-- Wasm mode currently uses a BroadcastChannel shim (same origin) instead of libp2p.
+- Native mode uses Iroh gossip for cursor presence and Iroh docs for text replication.
+- The shared text is stored as a single KV entry in the doc; updates are whole-text overwrites.
 - Cursor coordinates are viewport-based for now.

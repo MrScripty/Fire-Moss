@@ -1,5 +1,4 @@
 <script>
-  import { onMount, onDestroy } from 'svelte';
   import { createBackend } from './lib/backend.js';
 
   const config = window.backendConfig ?? {};
@@ -8,14 +7,16 @@
   const wsUrl = config.wsUrl ?? import.meta.env.VITE_BACKEND_WS_URL ?? 'ws://127.0.0.1:3210/ws';
   const room = config.room ?? import.meta.env.VITE_ROOM ?? 'default';
 
-  let status = 'starting';
-  let peerId = '';
-  let cursors = {};
-  let local = { x: 0, y: 0 };
+  let status = $state('starting');
+  let peerId = $state('');
+  let cursors = $state({});
+  let local = $state({ x: 0, y: 0 });
   let backend = null;
   let rafId = 0;
   let lastPoint = { x: 0, y: 0 };
   let cleanupTimer;
+  let textValue = $state('');
+  let initialized = false;
 
   const STALE_MS = 3000;
 
@@ -40,15 +41,21 @@
       if (message.peer_id === peerId) return;
       const existing = cursors[message.peer_id];
       const color = existing?.color ?? colorFromId(message.peer_id);
-      cursors = {
-        ...cursors,
-        [message.peer_id]: {
-          x: message.x,
-          y: message.y,
-          ts: message.ts || Date.now(),
-          color
-        }
-      };
+        cursors = {
+          ...cursors,
+          [message.peer_id]: {
+            x: message.x,
+            y: message.y,
+            ts: message.ts || Date.now(),
+            color
+          }
+        };
+    }
+
+    if (message.type === 'doc_update' || message.type === 'doc_state') {
+      if (typeof message.text === 'string' && message.text !== textValue) {
+        textValue = message.text;
+      }
     }
   }
 
@@ -61,16 +68,23 @@
     return `hsl(${hue} 70% 60%)`;
   }
 
-  onMount(async () => {
-    backend = await createBackend({
-      mode,
-      wsUrl,
-      room,
-      onMessage: handleMessage,
-      onStatus: (next) => {
-        status = next;
-      }
-    });
+  $effect(() => {
+    if (initialized) {
+      return;
+    }
+    initialized = true;
+
+    (async () => {
+      backend = await createBackend({
+        mode,
+        wsUrl,
+        room,
+        onMessage: handleMessage,
+        onStatus: (next) => {
+          status = next;
+        }
+      });
+    })();
 
     window.addEventListener('pointermove', handlePointer);
     window.addEventListener('pointerdown', handlePointer);
@@ -87,14 +101,19 @@
         cursors = next;
       }
     }, 800);
+
+    return () => {
+      window.removeEventListener('pointermove', handlePointer);
+      window.removeEventListener('pointerdown', handlePointer);
+      if (cleanupTimer) clearInterval(cleanupTimer);
+      backend?.close();
+    };
   });
 
-  onDestroy(() => {
-    window.removeEventListener('pointermove', handlePointer);
-    window.removeEventListener('pointerdown', handlePointer);
-    if (cleanupTimer) clearInterval(cleanupTimer);
-    backend?.close();
-  });
+  function handleTextInput(event) {
+    const next = event.currentTarget.value;
+    backend?.sendDocUpdate(next);
+  }
 </script>
 
 <div class="app">
@@ -113,6 +132,16 @@
   </header>
 
   <div class="stage">
+    <div class="editor">
+      <div class="editor-title">Shared Text</div>
+      <textarea
+        class="editor-input"
+        bind:value={textValue}
+        oninput={handleTextInput}
+        placeholder="Type here to broadcast CRDT text..."
+      ></textarea>
+    </div>
+
     {#each Object.entries(cursors) as [id, cursor]}
       <div
         class="cursor"
@@ -202,6 +231,48 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
+  }
+
+  .editor {
+    position: absolute;
+    right: 24px;
+    top: 24px;
+    width: min(420px, 90vw);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 16px;
+    border-radius: 16px;
+    background: rgba(10, 10, 18, 0.75);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+    backdrop-filter: blur(14px);
+    z-index: 5;
+  }
+
+  .editor-title {
+    font-size: 12px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: rgba(240, 240, 255, 0.6);
+  }
+
+  .editor-input {
+    min-height: 160px;
+    resize: vertical;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    padding: 12px 14px;
+    font-size: 14px;
+    font-family: 'Space Grotesk', 'Segoe UI', sans-serif;
+    background: rgba(9, 9, 16, 0.7);
+    color: #f3f1ff;
+    outline: none;
+  }
+
+  .editor-input:focus {
+    border-color: rgba(120, 200, 255, 0.5);
+    box-shadow: 0 0 0 2px rgba(120, 200, 255, 0.25);
   }
 
   .cursor {

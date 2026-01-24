@@ -2,6 +2,7 @@ const { app, BrowserWindow } = require('electron');
 const path = require('path');
 
 const devServerUrl = process.env.ELECTRON_DEV_SERVER_URL;
+const userDataDir = process.env.ELECTRON_USER_DATA_DIR;
 
 const backendMode = process.env.BACKEND_MODE || 'native';
 const backendWsUrl = process.env.BACKEND_WS_URL || 'ws://127.0.0.1:3210/ws';
@@ -25,6 +26,10 @@ function createWindow() {
   } else {
     win.loadFile(path.join(__dirname, '../renderer/dist/index.html'));
   }
+}
+
+if (userDataDir) {
+  app.setPath('userData', userDataDir);
 }
 
 app.whenReady().then(() => {

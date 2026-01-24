@@ -39,6 +39,7 @@ impl WasmBackend {
 
         let hello = ServerMessage::Hello {
             peer_id: peer_id.clone(),
+            doc_ticket: None,
         };
         if let Ok(payload) = serde_json::to_string(&hello) {
             let _ = on_event.call1(&JsValue::NULL, &JsValue::from_str(&payload));
@@ -64,6 +65,13 @@ impl WasmBackend {
             y,
             ts: now_millis(),
         };
+        let payload = serde_json::to_string(&msg).unwrap_or_default();
+        self.channel.post_message(&JsValue::from_str(&payload))
+    }
+
+    #[wasm_bindgen(js_name = sendDocUpdate)]
+    pub fn send_doc_update(&self, text: String) -> Result<(), JsValue> {
+        let msg = ServerMessage::DocUpdate { text };
         let payload = serde_json::to_string(&msg).unwrap_or_default();
         self.channel.post_message(&JsValue::from_str(&payload))
     }

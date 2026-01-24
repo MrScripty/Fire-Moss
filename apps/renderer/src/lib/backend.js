@@ -1,6 +1,6 @@
 export async function createBackend({ mode, wsUrl, room, onMessage, onStatus }) {
   if (mode === 'wasm') {
-    return await createWasmBackend({ room, onMessage, onStatus });
+    throw new Error('Wasm mode is no longer supported. Use native mode with Iroh.');
   }
   return createNativeBackend({ wsUrl, onMessage, onStatus });
 }
@@ -56,6 +56,11 @@ function createNativeBackend({ wsUrl, onMessage, onStatus }) {
         socket.send(JSON.stringify({ type: 'cursor', x, y }));
       }
     },
+    sendDocUpdate(text) {
+      if (socket && socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: 'doc_update', text }));
+      }
+    },
     close() {
       closed = true;
       if (reconnectTimer) {
@@ -66,34 +71,6 @@ function createNativeBackend({ wsUrl, onMessage, onStatus }) {
         socket.close();
       }
     }
-  };
-}
-
-async function createWasmBackend({ room, onMessage, onStatus }) {
-  const wasmUrl = import.meta.env.VITE_WASM_PKG_URL;
-  if (!wasmUrl) {
-    throw new Error('VITE_WASM_PKG_URL is not set. Build wasm and set the env var.');
-  }
-
-  const wasmModule = await import(/* @vite-ignore */ wasmUrl);
-  if (wasmModule.default) {
-    await wasmModule.default();
-  }
-
-  const backend = new wasmModule.WasmBackend(room, (payload) => {
-    const parsed = safeJson(payload);
-    if (parsed) {
-      onMessage?.(parsed);
-    }
-  });
-
-  onStatus?.('connected');
-
-  return {
-    sendCursor(x, y) {
-      backend.sendCursor(x, y);
-    },
-    close() {}
   };
 }
 
