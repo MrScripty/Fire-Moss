@@ -1,5 +1,7 @@
 # Fire-Moss
 
+Stand-Alone feature demo for Studio-Whip, implementing real time P2P networks for collaborating in teams.
+
 Minimal P2P cursor-sharing prototype using:
 - Rust backend (Iroh gossip + Iroh docs KV-CRDT)
 - Electron shell
