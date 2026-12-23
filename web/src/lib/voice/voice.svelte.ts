@@ -8,10 +8,27 @@ import type { Links } from '../net/links';
 import type { Session } from '../net/session';
 import { VoiceReceiver, VoiceSender, relayedVoiceSupported } from './relayed';
 
+const START_TIMEOUT_MS = 5000;
 const LEVEL_INTERVAL_MS = 120;
 /** Covers 170 ms, so nothing said between two measurements is missed. */
 const LEVEL_SAMPLES = 8192;
 const SPEAKING_LEVEL = 0.01;
+
+/** Firefox waits forever, without an error, when there is no sound output. */
+async function started(context: AudioContext): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error('the browser found no working sound output')),
+      START_TIMEOUT_MS,
+    );
+  });
+  try {
+    await Promise.race([context.resume(), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** Plays one person, whichever way their audio arrives. */
 class Speaker {
@@ -120,7 +137,7 @@ export class Voice {
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       });
       this.#context = new AudioContext();
-      await this.#context.resume();
+      await started(this.#context);
       if (await relayedVoiceSupported(this.#context.sampleRate)) {
         this.#relay = await VoiceSender.start(this.#context, this.#microphone, (packet) =>
           this.#sendRelayed(packet),
