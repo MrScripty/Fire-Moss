@@ -1,0 +1,317 @@
+/** Everything that makes up one open board. Owns the lifetime of its parts. */
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+import { IndexeddbPersistence } from 'y-indexeddb';
+import * as Y from 'yjs';
+import { bareInvite, roomId } from '../generated/net/fire_moss_net';
+import { AssetDb } from './assets/db';
+import { itemFromFile } from './assets/import';
+import { AssetLibrary } from './assets/library.svelte';
+import { readBackup, writeBackup, type Backup } from './backup';
+import { Board, byStacking } from './board/board';
+import type { Item } from './board/items';
+import { People, makeUser } from './board/presence.svelte';
+import { syncDocument } from './board/sync';
+import { Camera } from './canvas/camera.svelte';
+import { boundsOf, type PackedPoints, rowLayout } from './canvas/geometry';
+import { Links } from './net/links';
+import { Session, loadNetworking } from './net/session';
+import { loadSettings } from './net/settings';
+import { rememberBoard, type Profile } from './storage';
+import { Voice } from './voice/voice.svelte';
+
+export type Tool =
+  'select' | 'hand' | 'note' | 'pen' | 'eraser' | 'rectangle' | 'ellipse' | 'line' | 'arrow';
+
+/** A stroke someone else is still drawing. */
+export interface LiveStroke {
+  peer: string;
+  color: string;
+  size: number;
+  points: PackedPoints;
+}
+
+export interface Notice {
+  id: number;
+  text: string;
+  tone: 'info' | 'error';
+}
+
+const NOTICE_MS = 6000;
+const MAX_LIVE_NUMBERS = 60_000;
+
+export class Workspace {
+  readonly camera = new Camera();
+  readonly items = new SvelteMap<string, Item>();
+  readonly selection = new SvelteSet<string>();
+  readonly liveStrokes = new SvelteMap<string, LiveStroke>();
+  readonly notices = $state<Notice[]>([]);
+
+  tool = $state<Tool>('select');
+  inkColor = $state('#1c2b21');
+  inkSize = $state(4);
+  /** The item whose content, rather than the item itself, takes input. */
+  active = $state<string | null>(null);
+  online = $state(false);
+  title = $state('');
+  /** The peer whose view we mirror. */
+  following = $state<string | null>(null);
+  profile: Profile = $state({ name: '', color: '' });
+  canUndo = $state(false);
+  canRedo = $state(false);
+  /** Bumped when a peer's link changes between direct and relayed. */
+  linkVersion = $state(0);
+
+  readonly stacked = $derived([...this.items.values()].sort(byStacking));
+
+  #nextNotice = 0;
+  #stop: (() => void)[] = [];
+
+  private constructor(
+    readonly board: Board,
+    readonly session: Session,
+    readonly people: People,
+    readonly links: Links,
+    readonly assets: AssetLibrary,
+    readonly voice: Voice,
+    readonly room: string,
+    /** Rejoins this room; contains the secret but no addresses. */
+    readonly bare: string,
+    profile: Profile,
+    owned: (() => void)[],
+  ) {
+    this.profile = profile;
+    this.#stop.push(...owned);
+    this.#watchBoard();
+    this.#watchSession();
+    this.#remember();
+  }
+
+  static async open(invite: string, profile: Profile, restore?: Backup): Promise<Workspace> {
+    await loadNetworking();
+    const settings = loadSettings();
+    const room = roomId(invite);
+    const doc = new Y.Doc();
+    const persistence = new IndexeddbPersistence(`fire-moss-board-${room}`, doc);
+    await persistence.whenSynced;
+    const db = await AssetDb.open();
+    if (restore) {
+      for (const { hash, blob } of restore.assets) await db.put(hash, blob);
+      Y.applyUpdate(doc, restore.document);
+    }
+
+    const session = await Session.join(invite, settings);
+    const board = new Board(doc);
+    const people = new People(doc, session, {
+      user: makeUser(profile.name, profile.color),
+      pointer: null,
+      view: { x: 0, y: 0, zoom: 1 },
+      selection: [],
+      editing: null,
+      voice: null,
+    });
+    const links = new Links(session, settings.stunUrls, (hash) => db.get(hash));
+    const assets = new AssetLibrary(db, session, links);
+    const voice = new Voice(session, links, people);
+    const stopSync = syncDocument(doc, session);
+    const owned = [
+      () => void voice.close(),
+      () => assets.close(),
+      () => links.close(),
+      () => people.destroy(),
+      stopSync,
+      () => void session.close(),
+      () => void persistence.destroy(),
+      () => db.close(),
+      () => doc.destroy(),
+    ];
+    const workspace = new Workspace(
+      board,
+      session,
+      people,
+      links,
+      assets,
+      voice,
+      room,
+      bareInvite(invite),
+      profile,
+      owned,
+    );
+    // Every subscriber is in place, so nothing can be missed from here on.
+    session.start();
+    // Asks the browser not to evict boards when disk space runs low. It may
+    // decline, in which case backups remain the safe option.
+    void navigator.storage?.persist?.();
+    return workspace;
+  }
+
+  #watchBoard(): void {
+    const refresh = (ids: Iterable<string>) => {
+      for (const id of ids) {
+        const item = this.board.get(id);
+        if (item) {
+          this.items.set(id, item);
+          this.liveStrokes.delete(id);
+        } else {
+          this.items.delete(id);
+          this.selection.delete(id);
+          if (this.active === id) this.activate(null);
+        }
+      }
+    };
+    refresh(this.board.ids());
+    const updateHistory = () => {
+      this.canUndo = this.board.undo.canUndo();
+      this.canRedo = this.board.undo.canRedo();
+    };
+    this.board.undo.on('stack-item-added', updateHistory);
+    this.board.undo.on('stack-item-popped', updateHistory);
+    this.title = this.board.title;
+    this.#stop.push(
+      this.board.onItems(refresh),
+      this.board.onTitle(() => {
+        this.title = this.board.title;
+        this.#remember();
+      }),
+    );
+  }
+
+  #watchSession(): void {
+    this.#stop.push(
+      this.session.on('online', (online) => (this.online = online)),
+      this.session.on('room-full', () =>
+        this.notify('This board is full, so someone could not join', 'error'),
+      ),
+      this.session.on('peer-down', (peer) => {
+        if (this.following === peer) this.following = null;
+        for (const [id, stroke] of [...this.liveStrokes]) {
+          if (stroke.peer === peer) this.liveStrokes.delete(id);
+        }
+      }),
+      this.session.on('message', (peer, message) => {
+        if (message.kind === 'presence') {
+          this.voice.reconcile();
+          return;
+        }
+        if (message.kind !== 'control') return;
+        const { control } = message;
+        if (control.t === 'stroke') {
+          const known = this.liveStrokes.get(control.id);
+          if (this.items.has(control.id) || (known && known.peer !== peer)) return;
+          const points = [...(known?.points ?? []), ...control.points];
+          if (points.length > MAX_LIVE_NUMBERS) return;
+          const { color, size } = control;
+          this.liveStrokes.set(control.id, { peer, color, size, points });
+        } else if (control.t === 'stroke-end' && this.liveStrokes.get(control.id)?.peer === peer) {
+          this.liveStrokes.delete(control.id);
+        }
+      }),
+      this.links.on('change', () => (this.linkVersion += 1)),
+    );
+  }
+
+  #remember(): void {
+    rememberBoard({
+      room: this.room,
+      invite: this.bare,
+      title: this.title,
+      openedAt: Date.now(),
+    });
+  }
+
+  // Selection
+
+  select(ids: Iterable<string>): void {
+    this.selection.clear();
+    for (const id of ids) this.selection.add(id);
+    this.people.set('selection', [...this.selection]);
+    if (this.active && !this.selection.has(this.active)) this.activate(null);
+  }
+
+  activate(id: string | null): void {
+    if (this.active === id) return;
+    this.active = id;
+    this.people.set('editing', id);
+    this.board.checkpoint();
+  }
+
+  removeSelected(): void {
+    this.board.checkpoint();
+    this.board.remove([...this.selection]);
+    this.select([]);
+  }
+
+  // Files
+
+  /** The first file is centred on (x, y) and the rest follow in rows. */
+  async addFiles(files: Iterable<File>, x: number, y: number): Promise<void> {
+    const added: string[] = [];
+    // Files added twice at the same place should not hide each other.
+    const taken = () =>
+      [...this.items.values()].some(
+        (item) => Math.hypot(item.x + item.w / 2 - x, item.y + item.h / 2 - y) < 16,
+      );
+    while (taken()) {
+      x += 32;
+      y += 32;
+    }
+    const place = rowLayout();
+    this.board.checkpoint();
+    for (const file of files) {
+      try {
+        const item = await itemFromFile(file, x, y, (data) => this.assets.add(data));
+        added.push(this.board.add({ ...item, ...place(item) }));
+      } catch (error) {
+        this.notify(messageOf(error, `Could not add ${file.name}`), 'error');
+      }
+    }
+    if (added.length > 0) this.select(added);
+  }
+
+  /** Notes how many files could not be included. */
+  async backup(): Promise<{ file: Blob; missing: number }> {
+    const hashes = new Set<string>();
+    for (const item of this.items.values()) if ('asset' in item) hashes.add(item.asset);
+    const assets: Backup['assets'] = [];
+    for (const hash of hashes) {
+      const state = this.assets.states.get(hash);
+      if (state?.status === 'ready') assets.push({ hash, blob: state.blob });
+    }
+    return { file: writeBackup(this.board.doc, assets), missing: hashes.size - assets.length };
+  }
+
+  static readBackup = readBackup;
+
+  // People and view
+
+  setProfile(profile: Profile): void {
+    this.profile = profile;
+    this.people.set('user', makeUser(profile.name, profile.color));
+  }
+
+  fitAll(): void {
+    this.following = null;
+    const bounds = boundsOf(this.items.values());
+    if (bounds) this.camera.fit(bounds);
+    else this.camera.centerOn({ x: 0, y: 0 }, 1);
+  }
+
+  notify(text: string, tone: Notice['tone'] = 'info'): void {
+    const id = this.#nextNotice;
+    this.#nextNotice += 1;
+    this.notices.push({ id, text, tone });
+    setTimeout(() => this.dismiss(id), NOTICE_MS);
+  }
+
+  dismiss(id: number): void {
+    const index = this.notices.findIndex((notice) => notice.id === id);
+    if (index >= 0) this.notices.splice(index, 1);
+  }
+
+  close(): void {
+    for (const stop of this.#stop.splice(0)) stop();
+  }
+}
+
+export function messageOf(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}

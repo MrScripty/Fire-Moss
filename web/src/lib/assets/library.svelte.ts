@@ -1,0 +1,135 @@
+/** Finds the files that items on the board refer to, wherever they are. */
+import { SvelteMap } from 'svelte/reactivity';
+import { hashAsset } from '../../generated/net/fire_moss_net';
+import { MAX_ASSET_BYTES } from '../board/items';
+import type { Links } from '../net/links';
+import type { Session } from '../net/session';
+import type { AssetDb } from './db';
+
+export type AssetState =
+  | { status: 'loading'; received: number }
+  | { status: 'ready'; blob: Blob }
+  /** Nobody who is online has it. Retried when someone joins. */
+  | { status: 'missing' };
+
+const MAX_DOWNLOADS = 3;
+const RETRY_MS = 8_000;
+
+export class AssetLibrary {
+  readonly states = new SvelteMap<string, AssetState>();
+  #db: AssetDb;
+  #session: Session;
+  #links: Links;
+  #urls = new Map<string, string>();
+  #waiting: string[] = [];
+  #active = 0;
+  #closed = false;
+  #retryTimer: ReturnType<typeof setTimeout> | undefined;
+  #stop: () => void;
+
+  constructor(db: AssetDb, session: Session, links: Links) {
+    this.#db = db;
+    this.#session = session;
+    this.#links = links;
+    this.#stop = session.on('peer-up', () => this.#retryMissing());
+  }
+
+  /** Stores a local file and offers it to the room. Returns its hash. */
+  async add(file: Blob): Promise<string> {
+    if (file.size > MAX_ASSET_BYTES) throw new Error('Files can be up to 100 MB');
+    const data = new Uint8Array(await file.arrayBuffer());
+    const hash = await this.#session.addAsset(data);
+    // Must be durable before anyone sees an item that refers to it.
+    await this.#db.put(hash, new Blob([data]));
+    this.states.set(hash, { status: 'ready', blob: new Blob([data]) });
+    return hash;
+  }
+
+  /** Starts loading an asset unless that already happened. */
+  want(hash: string): void {
+    if (this.states.has(hash)) return;
+    this.states.set(hash, { status: 'loading', received: 0 });
+    this.#waiting.push(hash);
+    this.#pump();
+  }
+
+  #pump(): void {
+    while (this.#active < MAX_DOWNLOADS && !this.#closed) {
+      const hash = this.#waiting.shift();
+      if (!hash) return;
+      this.#active += 1;
+      void this.#load(hash)
+        .catch((error: unknown) => {
+          console.warn(`Could not load file ${hash.slice(0, 8)}`, error);
+          return null;
+        })
+        .then((blob) => {
+          this.#active -= 1;
+          if (this.#closed) return;
+          this.states.set(hash, blob ? { status: 'ready', blob } : { status: 'missing' });
+          if (!blob) this.#scheduleRetry();
+          this.#pump();
+        });
+    }
+  }
+
+  async #load(hash: string): Promise<Blob | null> {
+    const saved = await this.#db.get(hash);
+    if (saved) {
+      await this.#session.addAsset(new Uint8Array(await saved.arrayBuffer()));
+      return saved;
+    }
+    if (this.#session.peers.size === 0) return null;
+
+    const onProgress = (received: number) => {
+      if (!this.#closed) this.states.set(hash, { status: 'loading', received });
+    };
+    let data = await this.#links.request(hash, MAX_ASSET_BYTES, onProgress);
+    if (data && hashAsset(data) === hash) {
+      await this.#session.addAsset(data);
+    } else {
+      // iroh verifies the content itself.
+      data = await this.#session.fetchAsset(hash, MAX_ASSET_BYTES, onProgress);
+    }
+    const blob = new Blob([data as Uint8Array<ArrayBuffer>]);
+    await this.#db.put(hash, blob);
+    return blob;
+  }
+
+  /** Someone online may still be downloading the file we want. */
+  #scheduleRetry(): void {
+    if (this.#retryTimer !== undefined || this.#session.peers.size === 0) return;
+    this.#retryTimer = setTimeout(() => {
+      this.#retryTimer = undefined;
+      this.#retryMissing();
+    }, RETRY_MS);
+  }
+
+  #retryMissing(): void {
+    for (const [hash, state] of [...this.states]) {
+      if (state.status !== 'missing') continue;
+      this.states.delete(hash);
+      this.want(hash);
+    }
+  }
+
+  /** An object URL that lives as long as the library, or null until loaded. */
+  url(hash: string, mime: string): string | null {
+    const state = this.states.get(hash);
+    if (state?.status !== 'ready') return null;
+    const key = `${mime}:${hash}`;
+    let url = this.#urls.get(key);
+    if (!url) {
+      url = URL.createObjectURL(state.blob.slice(0, state.blob.size, mime));
+      this.#urls.set(key, url);
+    }
+    return url;
+  }
+
+  close(): void {
+    this.#closed = true;
+    clearTimeout(this.#retryTimer);
+    this.#stop();
+    for (const url of this.#urls.values()) URL.revokeObjectURL(url);
+  }
+}

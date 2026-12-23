@@ -1,0 +1,5 @@
+#!/bin/sh
+# Fast and offline: formatting only.
+set -e
+cargo fmt --all --check
+npm --prefix web run --silent format:check

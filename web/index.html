@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="An endless board that people edit together, connected browser to browser."
+    />
+    <meta name="theme-color" content="#d8dfd5" />
+    <!-- Keeps invite links out of the requests this page makes. -->
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https: wss: blob: data: http://localhost:* ws://localhost:*; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <title>Fire Moss</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
