@@ -1,0 +1,23 @@
+[workspace]
+resolver = "3"
+members = ["crates/net", "crates/xtask"]
+# xtask pulls in a relay server for tests; plain `cargo build` should not.
+default-members = ["crates/net"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+# wasm-bindgen's generated glue only works when the crate and the CLI support
+# library have exactly the same version, so both are pinned here.
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-cli-support = "=0.2.130"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"

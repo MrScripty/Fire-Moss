@@ -1,0 +1,20 @@
+[package]
+name = "fire-moss-xtask"
+description = "Build and test tooling for Fire Moss"
+version = "0.2.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "xtask"
+path = "src/main.rs"
+
+[features]
+# The relay is only needed by the end-to-end tests.
+relay = ["dep:iroh-relay", "dep:tokio"]
+
+[dependencies]
+wasm-bindgen-cli-support = { workspace = true }
+iroh-relay = { version = "1.7", features = ["server"], optional = true }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal"], optional = true }

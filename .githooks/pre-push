@@ -1,0 +1,7 @@
+#!/bin/sh
+# Lints, types and unit tests. The browser tests run in CI.
+set -e
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+npm --prefix web run check
+npm --prefix web test

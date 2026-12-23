@@ -1,0 +1,563 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { getWorkspace } from '../lib/context';
+  import {
+    addNote,
+    eraseGesture,
+    marqueeGesture,
+    moveGesture,
+    noteGesture,
+    panGesture,
+    resizeGesture,
+    shapeGesture,
+    strokeGesture,
+    type Draft,
+    type Gesture,
+    type PointerInfo,
+  } from '../lib/canvas/gestures';
+  import { overlaps, strokePath, type Corner } from '../lib/canvas/geometry';
+  import Drawing from '../items/Drawing.svelte';
+  import Cursors from './Cursors.svelte';
+  import ItemView from './ItemView.svelte';
+  import SelectionFrame from './SelectionFrame.svelte';
+
+  const workspace = getWorkspace();
+  const { camera, people, items, selection } = workspace;
+
+  const DOUBLE_CLICK_MS = 350;
+  const DOUBLE_CLICK_PX = 6;
+  const NUDGE = 8;
+
+  let stage: HTMLElement;
+  let draft = $state.raw<Draft | null>(null);
+  let spaceHeld = $state(false);
+  let panning = $state(false);
+  let dropping = $state(false);
+
+  let gesture: Gesture | null = null;
+  const pointers = new Map<number, PointerInfo>();
+  let lastClick = { time: 0, px: 0, py: 0 };
+
+  const setDraft = (next: Draft | null) => (draft = next);
+
+  /**
+   * Items off screen are left out, except clips, which must keep playing, and
+   * whatever is being edited.
+   */
+  const shown = $derived.by(() => {
+    const { x, y, w, h } = camera.visible;
+    const near = { x: x - w / 2, y: y - h / 2, w: w * 2, h: h * 2 };
+    return workspace.stacked.filter(
+      (item) =>
+        item.type === 'audio' ||
+        item.type === 'video' ||
+        item.id === workspace.active ||
+        overlaps(item, near),
+    );
+  });
+
+  const cursor = $derived.by(() => {
+    if (panning) return 'grabbing';
+    if (spaceHeld || workspace.tool === 'hand') return 'grab';
+    return workspace.tool === 'select' ? 'default' : 'crosshair';
+  });
+
+  /** The dots stay a comfortable distance apart at any zoom. */
+  const dots = $derived.by(() => {
+    let spacing = 24 * camera.zoom;
+    while (spacing < 16) spacing *= 2;
+    while (spacing > 48) spacing /= 2;
+    return { spacing, x: -camera.x * camera.zoom, y: -camera.y * camera.zoom };
+  });
+
+  // Follow someone, or tell others where we are looking.
+  $effect(() => {
+    const target = workspace.following && people.others.get(workspace.following);
+    if (target) camera.centerOn(target.view, target.view.zoom);
+  });
+  $effect(() => {
+    people.set('view', { ...camera.center, zoom: camera.zoom });
+  });
+
+  function at(event: PointerEvent | MouseEvent): { px: number; py: number } {
+    const box = stage.getBoundingClientRect();
+    return { px: event.clientX - box.left, py: event.clientY - box.top };
+  }
+
+  function info(event: PointerEvent): PointerInfo {
+    // Mice report a constant 0.5, which `strokePath` reads as "no pressure".
+    const pressure = event.pointerType === 'pen' ? event.pressure : 0.5;
+    return { ...at(event), shift: event.shiftKey, pressure };
+  }
+
+  function itemAt(px: number, py: number): string | null {
+    const box = stage.getBoundingClientRect();
+    const element = document.elementFromPoint(px + box.left, py + box.top);
+    return element?.closest<HTMLElement>('[data-item]')?.dataset.item ?? null;
+  }
+
+  function onpointerdown(event: PointerEvent) {
+    const target = event.target as Element;
+    if (target.closest('[data-interactive]')) return;
+    const pointer = info(event);
+    pointers.set(event.pointerId, pointer);
+    stage.setPointerCapture(event.pointerId);
+
+    if (pointers.size === 2) {
+      // A second finger turns whatever was happening into a pinch.
+      gesture?.cancel();
+      gesture = null;
+      workspace.following = null;
+      return;
+    }
+    if (pointers.size > 2) return;
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    gesture = begin(event, target, pointer);
+  }
+
+  function begin(event: PointerEvent, target: Element, pointer: PointerInfo): Gesture | null {
+    if (event.button === 1 || spaceHeld || workspace.tool === 'hand') {
+      event.preventDefault();
+      panning = true;
+      workspace.following = null;
+      return panGesture(workspace, pointer);
+    }
+    if (event.button !== 0) return null;
+
+    const { tool } = workspace;
+    if (tool !== 'select') workspace.select([]);
+    switch (tool) {
+      case 'pen':
+        return strokeGesture(workspace, pointer, setDraft);
+      case 'eraser':
+        return eraseGesture(workspace, pointer, itemAt);
+      case 'note':
+        return noteGesture(workspace, pointer);
+      case 'select':
+        break;
+      default:
+        return shapeGesture(workspace, tool, pointer, setDraft);
+    }
+
+    const corner = target.closest<HTMLElement>('[data-corner]')?.dataset.corner;
+    const [only] = selection;
+    if (corner && only) return resizeGesture(workspace, only, corner as Corner, pointer);
+
+    const id = target.closest<HTMLElement>('[data-item]')?.dataset.item;
+    if (!id) return withDoubleClick(pointer, null, marqueeGesture(workspace, pointer, setDraft));
+    const wasSelected = selection.has(id);
+    if (pointer.shift) {
+      const next = new Set(selection);
+      if (wasSelected) next.delete(id);
+      else next.add(id);
+      workspace.select(next);
+    } else if (!wasSelected) {
+      workspace.select([id]);
+    }
+    const onClick = () => {
+      if (wasSelected && !pointer.shift) workspace.select([id]);
+    };
+    return withDoubleClick(pointer, id, moveGesture(workspace, pointer, onClick));
+  }
+
+  /** Browsers aim `dblclick` at whatever captured the pointer, so detect it here. */
+  function withDoubleClick(start: PointerInfo, id: string | null, inner: Gesture): Gesture {
+    let moved = false;
+    return {
+      move(pointer) {
+        moved ||= Math.hypot(pointer.px - start.px, pointer.py - start.py) > DOUBLE_CLICK_PX;
+        if (moved) inner.move(pointer);
+      },
+      end() {
+        inner.end();
+        if (moved) return;
+        const now = performance.now();
+        const near = Math.hypot(start.px - lastClick.px, start.py - lastClick.py) < DOUBLE_CLICK_PX;
+        const isDouble = near && now - lastClick.time < DOUBLE_CLICK_MS;
+        lastClick = isDouble
+          ? { time: 0, px: 0, py: 0 }
+          : { time: now, px: start.px, py: start.py };
+        if (!isDouble) return;
+        if (id) open(id);
+        else addNote(workspace, camera.toBoard(start.px, start.py));
+      },
+      cancel: () => inner.cancel(),
+    };
+  }
+
+  /** Hands input to an item's content, for items that have something to use. */
+  function open(id: string) {
+    const type = items.get(id)?.type;
+    if (type === 'note' || type === 'model') {
+      workspace.select([id]);
+      workspace.activate(id);
+    }
+  }
+
+  function onpointermove(event: PointerEvent) {
+    const position = at(event);
+    if (event.pointerType !== 'touch' || pointers.size === 1) {
+      people.set('pointer', camera.toBoard(position.px, position.py));
+    }
+    const previous = pointers.get(event.pointerId);
+    if (!previous) return;
+    if (pointers.size === 2) {
+      pinch(event.pointerId, position);
+      return;
+    }
+    if (!gesture) return;
+    // Browsers batch fast movement; the pen needs every sample.
+    const samples = workspace.tool === 'pen' ? (event.getCoalescedEvents?.() ?? []) : [];
+    for (const sample of samples.length > 0 ? samples : [event]) gesture.move(info(sample));
+  }
+
+  function pinch(id: number, position: { px: number; py: number }) {
+    const other = [...pointers].find(([key]) => key !== id)?.[1];
+    const mine = pointers.get(id);
+    if (!other || !mine) return;
+    const before = Math.hypot(mine.px - other.px, mine.py - other.py);
+    const after = Math.hypot(position.px - other.px, position.py - other.py);
+    camera.pan((position.px - mine.px) / 2, (position.py - mine.py) / 2);
+    if (before > 0 && after > 0) {
+      camera.zoomBy(after / before, (position.px + other.px) / 2, (position.py + other.py) / 2);
+    }
+    Object.assign(mine, position);
+  }
+
+  function finish(event: PointerEvent, how: 'end' | 'cancel') {
+    if (!pointers.delete(event.pointerId) || pointers.size > 0) return;
+    panning = false;
+    const current = gesture;
+    gesture = null;
+    current?.[how]();
+  }
+
+  function onwheel(event: WheelEvent) {
+    event.preventDefault();
+    workspace.following = null;
+    const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1;
+    if (event.ctrlKey || event.metaKey) {
+      const { px, py } = at(event);
+      const step = Math.min(60, Math.max(-60, event.deltaY * unit));
+      camera.zoomBy(Math.exp(-step * 0.01), px, py);
+    } else if (event.shiftKey && event.deltaX === 0) {
+      camera.pan(-event.deltaY * unit, 0);
+    } else {
+      camera.pan(-event.deltaX * unit, -event.deltaY * unit);
+    }
+  }
+
+  function dropPoint(event: DragEvent) {
+    const { px, py } = at(event);
+    return camera.toBoard(px, py);
+  }
+
+  function ondrop(event: DragEvent) {
+    event.preventDefault();
+    dropping = false;
+    const { x, y } = dropPoint(event);
+    void workspace.addFiles([...(event.dataTransfer?.files ?? [])], x, y);
+  }
+
+  function isTyping(target: EventTarget | null): boolean {
+    return (
+      target instanceof HTMLElement &&
+      (target.isContentEditable || target.matches('input:not([type=range]), textarea, select'))
+    );
+  }
+
+  function isElsewhere(target: EventTarget | null): boolean {
+    return isTyping(target) || document.querySelector('dialog[open]') !== null;
+  }
+
+  function onpaste(event: ClipboardEvent) {
+    if (isElsewhere(event.target)) return;
+    const { x, y } = people.awareness.getLocalState()?.pointer ?? camera.center;
+    const files = [...(event.clipboardData?.files ?? [])];
+    const text = event.clipboardData?.getData('text/plain') ?? '';
+    if (files.length > 0) {
+      event.preventDefault();
+      void workspace.addFiles(files, x, y);
+    } else if (text.trim()) {
+      event.preventDefault();
+      workspace.board.checkpoint();
+      const id = workspace.board.add({
+        type: 'note',
+        tone: 'paper',
+        text,
+        x: x - 140,
+        y: y - 90,
+        w: 280,
+        h: 180,
+      });
+      workspace.select([id]);
+    }
+  }
+
+  const TOOL_KEYS = {
+    v: 'select',
+    h: 'hand',
+    n: 'note',
+    p: 'pen',
+    e: 'eraser',
+    r: 'rectangle',
+    o: 'ellipse',
+    l: 'line',
+    a: 'arrow',
+  } as const;
+
+  function onkeydown(event: KeyboardEvent) {
+    if (event.key === 'Escape' && !document.querySelector('dialog[open]')) {
+      if (workspace.active) {
+        const id = workspace.active;
+        workspace.activate(null);
+        stage.querySelector<HTMLElement>(`[data-item="${CSS.escape(id)}"]`)?.focus();
+      } else {
+        workspace.select([]);
+        workspace.tool = 'select';
+      }
+      return;
+    }
+    if (isElsewhere(event.target) || workspace.active) return;
+
+    if (event.ctrlKey || event.metaKey) {
+      if (!command(event.key.toLowerCase(), event.shiftKey)) return;
+    } else if (event.altKey) {
+      return;
+    } else if (!plainKey(event)) {
+      return;
+    }
+    event.preventDefault();
+  }
+
+  /** Returns whether the shortcut was used. */
+  function command(key: string, shift: boolean): boolean {
+    const { board } = workspace;
+    if (key === 'z') shift ? board.undo.redo() : board.undo.undo();
+    else if (key === 'y') board.undo.redo();
+    else if (key === 'a') workspace.select(items.keys());
+    else if (key === 'd') workspace.select(board.duplicate([...selection], 24));
+    else return false;
+    return true;
+  }
+
+  function plainKey(event: KeyboardEvent): boolean {
+    const onControl = (event.target as Element).closest?.('button, a, input') !== null;
+    const { key } = event;
+    if (key === ' ') {
+      if (onControl) return false;
+      spaceHeld = true;
+      return true;
+    }
+    if (key === 'Enter') {
+      const [only] = selection;
+      if (onControl || !only || selection.size !== 1) return false;
+      open(only);
+      return true;
+    }
+    if ((key === 'Delete' || key === 'Backspace') && selection.size > 0) {
+      workspace.removeSelected();
+      return true;
+    }
+    const nudges: Record<string, [number, number]> = {
+      ArrowLeft: [-NUDGE, 0],
+      ArrowRight: [NUDGE, 0],
+      ArrowUp: [0, -NUDGE],
+      ArrowDown: [0, NUDGE],
+    };
+    const nudge = nudges[key];
+    if (nudge) {
+      if (onControl) return false;
+      const step = event.shiftKey ? 5 : 1;
+      const [dx, dy] = [nudge[0] * step, nudge[1] * step];
+      if (selection.size === 0) camera.pan(-dx * 5, -dy * 5);
+      else {
+        const moved: [string, { x: number; y: number }][] = [];
+        for (const id of selection) {
+          const item = items.get(id);
+          if (item) moved.push([id, { x: item.x + dx, y: item.y + dy }]);
+        }
+        workspace.board.update(moved);
+      }
+      return true;
+    }
+    if (key === '+' || key === '=') camera.zoomBy(1.25);
+    else if (key === '-') camera.zoomBy(0.8);
+    else if (key === '0') camera.zoomBy(1 / camera.zoom);
+    else if (key === '1') workspace.fitAll();
+    else {
+      const tool = TOOL_KEYS[key.toLowerCase() as keyof typeof TOOL_KEYS];
+      if (!tool || event.shiftKey) return false;
+      workspace.tool = tool;
+    }
+    return true;
+  }
+
+  onMount(() => {
+    const observer = new ResizeObserver(() => {
+      camera.width = stage.clientWidth;
+      camera.height = stage.clientHeight;
+    });
+    observer.observe(stage);
+    camera.width = stage.clientWidth;
+    camera.height = stage.clientHeight;
+    workspace.fitAll();
+    // Svelte's wheel listeners are passive, which would let the page zoom.
+    stage.addEventListener('wheel', onwheel, { passive: false });
+    return () => {
+      observer.disconnect();
+      stage.removeEventListener('wheel', onwheel);
+      gesture?.cancel();
+    };
+  });
+</script>
+
+<svelte:window
+  {onkeydown}
+  {onpaste}
+  onkeyup={(event) => {
+    if (event.key === ' ') spaceHeld = false;
+  }}
+  onblur={() => (spaceHeld = false)}
+/>
+
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<main
+  bind:this={stage}
+  class={['stage', { dropping }]}
+  style:cursor
+  style:background-size="{dots.spacing}px {dots.spacing}px"
+  style:background-position="{dots.x}px {dots.y}px"
+  aria-label="Board"
+  {onpointerdown}
+  {onpointermove}
+  onpointerup={(event) => finish(event, 'end')}
+  onpointercancel={(event) => finish(event, 'cancel')}
+  onpointerleave={() => people.set('pointer', null)}
+  oncontextmenu={(event) => event.preventDefault()}
+  ondragover={(event) => {
+    event.preventDefault();
+    dropping = true;
+  }}
+  ondragleave={() => (dropping = false)}
+  {ondrop}
+>
+  <div class="world" style:transform="scale({camera.zoom}) translate({-camera.x}px, {-camera.y}px)">
+    {#each shown as item (item.id)}
+      <ItemView {item} />
+    {/each}
+
+    <svg class="overlay" aria-hidden="true">
+      {#each workspace.liveStrokes as [id, stroke] (id)}
+        <path d={strokePath(stroke.points, stroke.size)} fill={stroke.color} />
+      {/each}
+      {#if draft?.kind === 'stroke'}
+        <path d={strokePath(draft.points, draft.size)} fill={draft.color} />
+      {:else if draft?.kind === 'marquee'}
+        <rect
+          class="marquee"
+          x={draft.rect.x}
+          y={draft.rect.y}
+          width={draft.rect.w}
+          height={draft.rect.h}
+        />
+      {/if}
+    </svg>
+    {#if draft?.kind === 'shape'}
+      <div
+        class="draft"
+        style:transform="translate({draft.rect.x}px, {draft.rect.y}px)"
+        style:width="{draft.rect.w}px"
+        style:height="{draft.rect.h}px"
+      >
+        <Drawing item={{ ...draft, ...draft.rect, type: 'shape', id: 'draft', z: 0 }} />
+      </div>
+    {/if}
+  </div>
+
+  <SelectionFrame />
+  <Cursors />
+
+  {#if items.size === 0 && !draft}
+    <div class="empty">
+      <p>This board is empty</p>
+      <p>Double-click to write a note, or drop in pictures, 3D models, audio or video.</p>
+    </div>
+  {/if}
+</main>
+
+<style>
+  .stage {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    touch-action: none;
+    user-select: none;
+    background-color: var(--stone);
+    background-image: radial-gradient(circle, var(--stone-dot) 1.2px, transparent 1.4px);
+  }
+
+  .dropping::after {
+    content: '';
+    position: absolute;
+    inset: 8px;
+    border: 3px dashed var(--seta);
+    border-radius: 12px;
+    pointer-events: none;
+  }
+
+  .world {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    transform-origin: 0 0;
+  }
+
+  .world :global([data-interactive]) {
+    user-select: text;
+  }
+
+  .overlay {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  .marquee {
+    fill: rgb(179 32 58 / 8%);
+    stroke: var(--seta);
+    stroke-width: 1.5;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .draft {
+    position: absolute;
+    pointer-events: none;
+  }
+
+  .empty {
+    position: absolute;
+    left: 50%;
+    top: 46%;
+    width: min(420px, 80%);
+    transform: translate(-50%, -50%);
+    text-align: center;
+    pointer-events: none;
+  }
+
+  .empty p {
+    margin: 0;
+    color: var(--ink-soft);
+  }
+
+  .empty p:first-child {
+    margin-bottom: 4px;
+    font-size: 1.5rem;
+    font-weight: 650;
+    color: var(--ink);
+  }
+</style>

@@ -1,0 +1,167 @@
+:root {
+  --stone: #d8dfd5;
+  --stone-dot: #b4c0b1;
+  --lichen: #f4f7f0;
+  --lichen-deep: #e4eadf;
+  --ink: #17251c;
+  --ink-soft: #4b5d52;
+  --edge: #bfcabb;
+  --seta: #b3203a;
+  --seta-deep: #8d1730;
+  --moss: #356b35;
+  --lift: 0 1px 2px rgb(23 37 28 / 18%), 0 6px 18px rgb(23 37 28 / 14%);
+
+  --tone-paper: #fdfefb;
+  --tone-moss: #cde2bf;
+  --tone-ember: #f2c5c6;
+  --tone-sky: #c3dcea;
+  --tone-sun: #f3e29f;
+
+  font-family: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--ink);
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--stone);
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+:focus-visible {
+  outline: 2px solid var(--seta);
+  outline-offset: 2px;
+}
+
+.button {
+  border: 0;
+  border-radius: 8px;
+  padding: 9px 16px;
+  font-weight: 600;
+  background: var(--lichen-deep);
+}
+
+.button:hover:not(:disabled) {
+  background: #d6dfd0;
+}
+
+.button.primary {
+  background: var(--seta);
+  color: #fff;
+}
+
+.button.primary:hover:not(:disabled) {
+  background: var(--seta-deep);
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+.field > span {
+  font-weight: 600;
+}
+
+.field input {
+  width: 100%;
+  border: 1.5px solid var(--edge);
+  border-radius: 8px;
+  padding: 9px 12px;
+  background: #fff;
+}
+
+.panel {
+  background: var(--lichen);
+  border-radius: 12px;
+  box-shadow: var(--lift);
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+}
+
+.icon-button:hover:not(:disabled) {
+  background: var(--lichen-deep);
+}
+
+.icon-button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--lichen);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+dialog {
+  width: min(460px, calc(100vw - 32px));
+  border: 0;
+  padding: 24px;
+  color: inherit;
+}
+
+dialog::backdrop {
+  background: rgb(23 37 28 / 38%);
+}
+
+dialog h2 {
+  margin: 0 0 6px;
+  font-size: 1.45rem;
+  line-height: 1.2;
+}
+
+dialog p {
+  margin: 0 0 16px;
+  color: var(--ink-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

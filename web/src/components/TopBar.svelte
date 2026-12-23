@@ -1,0 +1,259 @@
+<script lang="ts">
+  import { getWorkspace } from '../lib/context';
+  import { messageOf } from '../lib/workspace.svelte';
+  import BoardMenu from './BoardMenu.svelte';
+  import Icon from './Icon.svelte';
+  import ShareDialog from './ShareDialog.svelte';
+
+  const { onLeave }: { onLeave: () => void } = $props();
+  const workspace = getWorkspace();
+  const { links, people, voice } = workspace;
+
+  let share: ShareDialog;
+  let menu: BoardMenu;
+
+  const crowd = $derived([...people.others]);
+  const status = $derived.by(() => {
+    if (crowd.length === 1) return '1 other person here';
+    if (crowd.length > 1) return `${crowd.length} other people here`;
+    return workspace.online ? 'Only you are here' : 'Connecting';
+  });
+
+  function route(peer: string): string {
+    void workspace.linkVersion;
+    return links.isDirect(peer) ? 'connected directly' : 'connected through a relay';
+  }
+
+  function initials(name: string): string {
+    const words = name.split(/\s+/).filter(Boolean);
+    const letters = words.length > 1 ? [words[0], words.at(-1)] : [words[0]];
+    return letters
+      .map((word) => [...(word ?? '')][0] ?? '')
+      .join('')
+      .toUpperCase();
+  }
+
+  async function joinVoice() {
+    try {
+      await voice.join();
+    } catch (error) {
+      const refused = error instanceof DOMException && error.name === 'NotAllowedError';
+      workspace.notify(
+        refused
+          ? 'Voice chat needs your microphone. Allow it in the browser and try again.'
+          : `Could not join the voice chat: ${messageOf(error, 'no microphone was found')}`,
+        'error',
+      );
+    }
+  }
+</script>
+
+<header class="bar panel left">
+  <button class="icon-button" aria-label="All boards" title="All boards" onclick={onLeave}>
+    <Icon name="home" />
+  </button>
+  <input
+    class="title"
+    value={workspace.title}
+    placeholder="Untitled board"
+    aria-label="Board name"
+    maxlength="120"
+    oninput={(event) => workspace.board.setTitle(event.currentTarget.value)}
+    onkeydown={(event) => {
+      if (event.key === 'Enter') event.currentTarget.blur();
+    }}
+  />
+  <button
+    class="icon-button"
+    aria-label="Board settings"
+    title="Board settings"
+    onclick={() => menu.open()}
+  >
+    <Icon name="menu" />
+  </button>
+</header>
+
+<div class="bar panel right">
+  <span class="status" role="status">{status}</span>
+  <ul aria-label="People here">
+    {#each crowd as [peer, person] (peer)}
+      <li>
+        <button
+          class={['face', { speaking: voice.speaking.has(peer) }]}
+          style:background={person.user.color}
+          aria-pressed={workspace.following === peer}
+          aria-label="Follow {person.user.name}, {route(peer)}{person.voice
+            ? person.voice.muted
+              ? ', muted'
+              : ', in voice chat'
+            : ''}"
+          title="{person.user.name}, {route(peer)}. Click to follow."
+          onclick={() => (workspace.following = workspace.following === peer ? null : peer)}
+        >
+          {initials(person.user.name)}
+          {#if person.voice}
+            <span class="badge">
+              <Icon name={person.voice.muted ? 'mic-off' : 'mic'} size={11} />
+            </span>
+          {/if}
+        </button>
+      </li>
+    {/each}
+  </ul>
+
+  {#if voice.joined}
+    <button
+      class="icon-button"
+      aria-label={voice.muted ? 'Unmute' : 'Mute'}
+      title={voice.muted ? 'Unmute' : 'Mute'}
+      aria-pressed={voice.muted}
+      onclick={() => voice.setMuted(!voice.muted)}
+    >
+      <Icon name={voice.muted ? 'mic-off' : 'mic'} />
+    </button>
+    <button class="button leave" onclick={() => void voice.leave()}>
+      <Icon name="leave" size={18} /> Leave voice
+    </button>
+  {:else}
+    <button class="button" onclick={joinVoice} disabled={voice.joining}>
+      <Icon name="mic" size={18} /> <span>Join voice</span>
+    </button>
+  {/if}
+  <button class="button primary" onclick={() => share.open()}>
+    <Icon name="share" size={18} /> <span>Invite</span>
+  </button>
+</div>
+
+{#if workspace.following}
+  <div class="following panel" role="status">
+    Following {people.others.get(workspace.following)?.user.name}
+    <button class="button" onclick={() => (workspace.following = null)}>Stop</button>
+  </div>
+{/if}
+
+<ShareDialog bind:this={share} />
+<BoardMenu bind:this={menu} />
+
+<style>
+  .bar {
+    position: absolute;
+    top: 16px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px;
+  }
+
+  .left {
+    left: 16px;
+  }
+
+  .right {
+    right: 16px;
+  }
+
+  .title {
+    width: 190px;
+    height: 38px;
+    border: 0;
+    border-radius: 8px;
+    padding: 0 8px;
+    background: none;
+    font-size: 1.05rem;
+    font-weight: 650;
+    text-overflow: ellipsis;
+  }
+
+  .title:hover {
+    background: var(--lichen-deep);
+  }
+
+  .status {
+    padding-left: 10px;
+    font-size: 14px;
+    color: var(--ink-soft);
+    white-space: nowrap;
+  }
+
+  ul {
+    display: flex;
+    gap: 4px;
+    margin: 0 4px;
+    padding: 0;
+    list-style: none;
+  }
+
+  .face {
+    position: relative;
+    width: 34px;
+    height: 34px;
+    border: 0;
+    border-radius: 50%;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .face[aria-pressed='true'] {
+    box-shadow:
+      0 0 0 2px var(--lichen),
+      0 0 0 4px var(--ink);
+  }
+
+  .face.speaking {
+    box-shadow:
+      0 0 0 2px var(--lichen),
+      0 0 0 5px #6fb25f;
+  }
+
+  .badge {
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    display: grid;
+    place-items: center;
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    background: var(--ink);
+  }
+
+  .bar .button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 38px;
+    padding: 0 13px;
+    white-space: nowrap;
+  }
+
+  .following {
+    position: absolute;
+    left: 50%;
+    top: 80px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 6px 6px 16px;
+    transform: translateX(-50%);
+  }
+
+  .following .button {
+    padding: 5px 12px;
+  }
+
+  @media (max-width: 900px) {
+    .status {
+      display: none;
+    }
+    .title {
+      width: 120px;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .right {
+      top: 72px;
+    }
+  }
+</style>

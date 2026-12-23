@@ -1,0 +1,77 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import Landing, { type Request } from './components/Landing.svelte';
+  import WorkspaceView from './components/WorkspaceView.svelte';
+  import { createRoom } from './generated/net/fire_moss_net';
+  import { loadNetworking } from './lib/net/session';
+  import { inviteFromUrl, showInvite } from './lib/route';
+  import { loadProfile, type Profile } from './lib/storage';
+  import { Workspace, messageOf } from './lib/workspace.svelte';
+
+  let workspace = $state.raw<Workspace | null>(null);
+  let invite = $state(inviteFromUrl());
+  let error = $state('');
+  let busy = $state(false);
+
+  async function open(request: Request, profile: Profile) {
+    if (busy) return;
+    busy = true;
+    error = '';
+    try {
+      await loadNetworking();
+      const restore =
+        request.kind === 'restore' ? await Workspace.readBackup(request.file) : undefined;
+      const target = request.kind === 'join' ? request.invite : createRoom();
+      workspace = await Workspace.open(target, profile, restore);
+      // Without addresses: whoever reloads or bookmarks this finds the others
+      // again even if everyone's address has changed.
+      showInvite(workspace.bare);
+      invite = workspace.bare;
+    } catch (cause) {
+      console.error('Opening a board failed', cause);
+      error = `The board could not be opened: ${messageOf(cause, 'something went wrong')}`;
+    } finally {
+      busy = false;
+    }
+  }
+
+  function leave() {
+    workspace?.close();
+    workspace = null;
+    invite = null;
+    showInvite(null);
+  }
+
+  onMount(() => {
+    // Reloading a board you already know goes straight back to it. A first
+    // visit asks for a name, and that click lets the page play sound.
+    const profile = loadProfile();
+    if (invite && profile) void open({ kind: 'join', invite }, profile);
+  });
+</script>
+
+<svelte:window
+  onhashchange={() => {
+    const next = inviteFromUrl();
+    if (!next || next === workspace?.bare) return;
+    workspace?.close();
+    workspace = null;
+    invite = next;
+    const profile = loadProfile();
+    if (profile) void open({ kind: 'join', invite: next }, profile);
+  }}
+  onpagehide={(event) => {
+    // Lets others drop our cursor at once instead of waiting for a timeout.
+    if (!event.persisted) workspace?.close();
+  }}
+/>
+
+{#if workspace}
+  {#key workspace}
+    <WorkspaceView {workspace} onLeave={leave} />
+  {/key}
+{:else}
+  {#key invite}
+    <Landing {invite} {error} {busy} onOpen={open} />
+  {/key}
+{/if}

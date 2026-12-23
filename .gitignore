@@ -1,16 +1,19 @@
 # Rust
-/backend/target
+/target/
 
-# Node
-/apps/renderer/node_modules
-/apps/electron/node_modules
+# Web app
+node_modules/
+/web/dist/
+/web/src/generated/
+/web/test-results/
+/web/playwright-report/
 
-# Builds
-/apps/renderer/dist
-/apps/renderer/src/wasm
+# Editors and OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
 
-# wasm-pack
-/backend/pkg
-
-# Logs
-*.log
+# Local configuration
+.env
+.env.*
