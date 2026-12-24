@@ -114,9 +114,19 @@ describe('someone who may only look', () => {
       text: 'hi',
       ...{ x: 0, y: 0, w: 100, h: 100 },
     });
+    const file = (letter: string) => ({
+      ...{ type: 'file' as const, name: `${letter}.pdf`, bytes: 1, mime: 'application/pdf' },
+      asset: letter.repeat(64),
+    });
+    const pdf = source.add({ ...file('a'), x: 0, y: 0, w: 100, h: 100 });
+    source.addVersion(pdf, file('b'));
     const doc = new LookOnlyDoc();
     Y.applyUpdate(doc, Y.encodeStateAsUpdate(source.doc));
     const board = new Board(doc);
+    const seen = board.get(pdf);
+    const versions = seen?.type === 'file' ? seen.versions : [];
+    expect(versions.map(({ name }) => name)).toEqual(['a.pdf', 'b.pdf']);
+    const firstVersion = versions[0]!.id;
     const before = Y.encodeStateAsUpdate(doc);
     for (const attempt of [
       () => board.setTitle('x'),
@@ -128,13 +138,25 @@ describe('someone who may only look', () => {
       () => board.growTo(note, 500),
       () => board.setNoteView(note, 'sheet'),
       () => board.setCells(note, { A1: '1' }),
+      () => board.addVersion(pdf, file('c')),
+      () => board.bringBack(pdf, firstVersion),
+      () => board.remarkOn(pdf, firstVersion, 'x'),
       // The way the text editor does it.
       () => doc.transact(() => board.textOf(note)!.insert(0, 'x')),
     ]) {
       expect(attempt).toThrow('only look');
     }
-    board.undo.undo();
     expect(Y.encodeStateAsUpdate(doc)).toEqual(before);
+
+    // Undoing repairs versions, which would throw here. With nothing of one's
+    // own to undo it never gets that far, whatever arrives from others.
+    source.undo.undo();
+    source.addVersion(pdf, file('d'));
+    Y.applyUpdate(doc, Y.encodeStateAsUpdate(source.doc), 'remote');
+    expect(board.undo.canUndo() || board.undo.canRedo()).toBe(false);
+    expect(board.undo.undo()).toBeNull();
+    expect(board.undo.redo()).toBeNull();
+    expect(board.get(pdf)).toMatchObject({ name: 'd.pdf' });
   });
 
   it('is shown as such, and cannot seem to share a screen', () => {
