@@ -4,6 +4,18 @@ import type { Point, Rect } from './geometry';
 const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 8;
 
+export interface View extends Point {
+  zoom: number;
+}
+
+/** Pixels to keep free at the sides of the screen. */
+export interface Margins {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
 export class Camera {
   /** Board position of the viewport's top left corner. */
   x = $state(0);
@@ -45,15 +57,32 @@ export class Camera {
     this.y = point.y - this.height / this.zoom / 2;
   }
 
+  /** Room for the panels around the board. */
+  get margins(): Margins {
+    const side = Math.min(80, this.width * 0.08);
+    return { left: side, right: side, top: 90, bottom: 90 };
+  }
+
   fit(rect: Rect): void {
-    // Leaves room for the panels around the board.
-    const marginX = Math.min(80, this.width * 0.08);
-    const marginY = 90;
-    const zoom = Math.min(
-      (this.width - marginX * 2) / Math.max(rect.w, 1),
-      (this.height - marginY * 2) / Math.max(rect.h, 1),
-      1.5,
+    Object.assign(this, this.viewOf(rect));
+  }
+
+  /** Where the camera has to be to show all of `rect` between the margins. */
+  viewOf(rect: Rect, { left, top, right, bottom } = this.margins, largest = 1.5): View {
+    const fitting = Math.min(
+      (this.width - left - right) / Math.max(rect.w, 1),
+      (this.height - top - bottom) / Math.max(rect.h, 1),
+      largest,
     );
-    this.centerOn({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }, zoom);
+    const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, fitting));
+    const [px, py] = [
+      left + (this.width - left - right) / 2,
+      top + (this.height - top - bottom) / 2,
+    ];
+    return {
+      x: rect.x + rect.w / 2 - px / zoom,
+      y: rect.y + rect.h / 2 - py / zoom,
+      zoom,
+    };
   }
 }

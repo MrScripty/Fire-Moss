@@ -18,6 +18,7 @@
     fullscreen: 'M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5',
     sound: 'M4 9.5v5h3.5L12 19V5L7.5 9.5zM15.5 9a4 4 0 010 6M18 6.5a8 8 0 010 11',
     'sound-off': 'M4 9.5v5h3.5L12 19V5L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5',
+    picture: 'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9.5h.01',
     page: 'M6 3.5h8L18.5 8v12.5H6zM14 3.5V8h4.5',
     folder: 'M3 6h6l2 2.5h10V19H3z',
     sparkle: 'M11 4l1.8 5.2L18 11l-5.2 1.8L11 18l-1.8-5.2L4 11l5.2-1.8zM18.5 15.5v5M16 18h5',

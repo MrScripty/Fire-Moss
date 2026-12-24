@@ -13,6 +13,7 @@ On a board you can:
 - drag files of one kind onto each other to collect them in a gallery
 - put a newer version of a file in the place of the old one, and compare the two
 - divide a large board into named areas, and send someone a link that opens it right there
+- search everything on it, spreadsheet cells, comments and file names included
 - save any file, or all of them at once, to your computer
 - comment on an area of a picture, a moment in a clip, a spot on a 3D model or a cell, and talk it over
 - play audio and video in step, and turn a 3D model for everyone
@@ -56,6 +57,9 @@ key.
   middle in an area moves along when you drag the area by its title or edge. Inside it, everything works
   as on the open board. Deleting an area keeps what is in it; **Delete with contents** does not. Titles
   keep their size when you zoom out. **Copy link** makes an invite that opens the board at that area.
+- **Search:** press Ctrl+K or Ctrl+F. The arrow keys move the board from one result to the next, Enter
+  stays there and Escape goes back to where you were. Before you type, it lists the areas. Pressing Ctrl+F
+  twice opens the browser's own search, which only sees what is on screen.
 - **Galleries:** drop a file onto another of the same kind. Hold Alt to only move it.
 - **Versions:** drag a file from your computer onto one of the same kind and let go on **New version**, or select
   the file on the board and choose **New version**. It takes the place, size and connections of the old one for

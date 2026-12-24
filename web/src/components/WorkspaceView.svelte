@@ -6,6 +6,7 @@
   import Invitation from './comments/Invitation.svelte';
   import GeneratePanel from './GeneratePanel.svelte';
   import Notices from './Notices.svelte';
+  import SearchPanel from './SearchPanel.svelte';
   import Stage from './Stage.svelte';
   import Toolbar from './Toolbar.svelte';
   import TopBar from './TopBar.svelte';
@@ -17,6 +18,7 @@
   setWorkspace(props.workspace);
 
   let generating = $state(false);
+  let search: SearchPanel;
   // svelte-ignore state_referenced_locally
   const { comments } = props.workspace;
   // Both are in the same place, so the one opened last wins.
@@ -31,7 +33,7 @@
 
 <Stage />
 <Arrival />
-<TopBar onLeave={props.onLeave} />
+<TopBar onLeave={props.onLeave} onSearch={() => void search.open()} />
 <Toolbar
   {generating}
   onGenerate={() => {
@@ -49,4 +51,5 @@
 {#if props.workspace.versionsOf}
   <VersionsDialog id={props.workspace.versionsOf} />
 {/if}
+<SearchPanel bind:this={search} />
 <Notices />

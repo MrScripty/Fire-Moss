@@ -31,6 +31,16 @@ rectangle takes an area only when it encloses all of it, and lines do not hold o
 **Areas are drawn behind everything**, the largest first, and are not restacked by hand. The exception
 is something larger that an area marks a part of, such as a floor plan: there it is drawn on top.
 
+**Search reads what is on the board at that moment.** Nothing is indexed ahead or stored. Items are replaced
+when they change, so the prepared text is remembered per item, and a key press on a board of 2000 long
+notes takes a few milliseconds. Every word has to be found; whole words come before beginnings of words
+and those before the rest, and names before contents (`lib/search/match.ts`). Each feature registers what
+can be found in it (`lib/search/search.ts`).
+
+**Ctrl+F is taken from the browser**, whose own search cannot find what is off screen. A second press gives
+it back. While someone steps through results, the board moves for them alone: nothing is selected, and a
+gallery, which shows the same to everyone, is only turned once a file in it is chosen.
+
 **A link to an area is the invite followed by `&area=` and its id.** `&` cannot occur in an invite. Parts
 that a version does not know are ignored, so later ones can be added without breaking anything.
 
@@ -43,6 +53,8 @@ that a version does not know are ignored, so later ones can be added without bre
   undo and simultaneous edits would make disagree.
 - **Putting the area into the query of the link.** Older pages would open the board, but the web server
   would see which area is visited, and going to an area would load the page again.
+- **A search library** with an index. Fuzzy matching would find misspelt words, but also much that was not
+  meant, and an index would have to follow every key press that anyone makes.
 
 ## Consequences
 

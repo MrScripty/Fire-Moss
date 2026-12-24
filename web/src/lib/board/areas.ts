@@ -18,8 +18,8 @@ export function isArea(item: Item): item is AreaItem {
 }
 
 /** Something with its middle in an area belongs to it, unless it is larger than the area. */
-function liesIn(item: Item, area: AreaItem): boolean {
-  return item.id !== area.id && sizeOf(item) < sizeOf(area) && contains(area, centerOf(item));
+function liesIn(item: Rect, area: AreaItem): boolean {
+  return sizeOf(item) < sizeOf(area) && contains(area, centerOf(item));
 }
 
 /**
@@ -53,7 +53,7 @@ export function withContents(ids: Iterable<string>, items: Items): Set<string> {
 }
 
 /** The smallest area an item lies in. */
-export function areaAround(item: Item, areas: readonly AreaItem[]): AreaItem | null {
+export function areaAround(item: Rect, areas: readonly AreaItem[]): AreaItem | null {
   return areas.reduce<AreaItem | null>(
     (best, area) => (liesIn(item, area) && (!best || sizeOf(area) < sizeOf(best)) ? area : best),
     null,
