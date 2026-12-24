@@ -43,8 +43,6 @@ const EVENT_QUEUE: usize = 4096;
 const COMMAND_QUEUE: usize = 4096;
 /// Give up on an asset when no bytes arrive for this long.
 const ASSET_STALL: Duration = Duration::from_secs(30);
-/// Join without a relay when none answers for this long.
-#[cfg(not(target_family = "wasm"))]
 /// Give up on asking one member how large an asset is.
 const SIZE_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -176,7 +174,6 @@ impl Node {
             RelayChoice::Custom(url) => RelayMode::custom([url]),
             RelayChoice::Disabled => RelayMode::Disabled,
         };
-        #[cfg(not(target_family = "wasm"))]
         let mut builder = match &config.lookup_service {
             Some(url) => Endpoint::builder(presets::Minimal)
                 .address_lookup(iroh::address_lookup::PkarrPublisher::builder(url.clone()))

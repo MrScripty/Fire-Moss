@@ -61,7 +61,7 @@
       <legend>Which computers may go on keeping it online?</legend>
       <p>
         Whoever runs one gets the new link with it.
-        {#if removed}Leave out any that belongs to {removed.name}.{/if}
+        {#if removed}Tick only those that do not belong to {removed.name}.{/if}
       </p>
       <div class="list">
         {#each keepers as [id, { name }] (id)}
