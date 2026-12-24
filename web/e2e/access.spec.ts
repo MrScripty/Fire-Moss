@@ -261,6 +261,7 @@ test('removing someone leaves the others where they are', async ({ person }) => 
 
   // What they hold does not bring them back, nor anyone they give it to.
   await mallory.page.reload();
+  await expect(noteOf(mallory.page, 'before')).toBeVisible();
   await mallory.page.goto(old);
   await expect(mallory.page.getByRole('alert')).toContainText(LOST);
   await expect(noteOf(mallory.page, 'before')).toBeVisible();

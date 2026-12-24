@@ -31,7 +31,8 @@ export class Person {
   async inviteLink(kind?: 'Can edit' | 'Can only look'): Promise<string> {
     await this.page.getByRole('button', { name: 'Invite' }).click();
     if (kind) await this.page.getByLabel(kind).check({ force: true });
-    await expect(this.page.getByRole('button', { name: 'Copy link' })).toBeEnabled();
+    const copy = this.page.getByRole('dialog').getByRole('button', { name: 'Copy link' });
+    await expect(copy).toBeEnabled();
     const link = await this.page.getByLabel('Invite link').inputValue();
     await this.page.getByRole('button', { name: 'Close' }).click();
     return link;
