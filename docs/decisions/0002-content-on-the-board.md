@@ -29,6 +29,12 @@ deleted. The value that returns is the one from before the step, not the other p
 Yjs can overwrite the other person's change instead (`ignoreRemoteMapChanges`), but then undo would also revert
 what others changed later.
 
+**A gesture is one undo step.** Changes that follow each other within half a second are one step, which suits
+typing. A drag, a resize or a sweep of the eraser is one step however long it takes, and apart from what came
+before and after it, because the history is told when it begins and ends (`asOneStep`). It also ends when a
+second finger or the browser interrupts it. What the person's own page writes meanwhile, such as text that is
+being generated, becomes part of that step: Yjs only adds to the newest one.
+
 **The formula engine is our own**, about 500 lines without dependencies. HyperFormula, the obvious
 library, is licensed under the GPL and far larger than what notes need. Formulas are parsed and
 interpreted, never evaluated as code.

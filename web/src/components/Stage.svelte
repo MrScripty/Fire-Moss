@@ -3,6 +3,7 @@
   import { getWorkspace } from '../lib/context';
   import {
     addNote,
+    asOneStep,
     boxGesture,
     branchGesture,
     eraseGesture,
@@ -146,7 +147,9 @@
     }
     if (pointers.size > 2) return;
     if (!middle && document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    gesture = begin(event, target, pointer);
+    // The last one never heard that its pointer went up.
+    gesture?.cancel();
+    gesture = asOneStep(workspace.board.undo, () => begin(event, target, pointer));
   }
 
   function begin(event: PointerEvent, target: Element, pointer: PointerInfo): Gesture | null {
@@ -286,6 +289,11 @@
     }
     const previous = pointers.get(event.pointerId);
     if (!previous) return;
+    if (event.buttons === 0) {
+      // It went up where the browser could not see it.
+      finish(event, 'cancel');
+      return;
+    }
     if (pointers.size === 2) {
       pinch(event.pointerId, position);
       return;
@@ -490,6 +498,8 @@
       const [dx, dy] = [nudge[0] * step, nudge[1] * step];
       if (selection.size === 0 || !workspace.canEdit) camera.pan(-dx * 5, -dy * 5);
       else {
+        // Keyboards wait for a moment before a key that is held repeats.
+        if (event.repeat) workspace.board.undo.resume();
         new Move(workspace.board, items, selection).to(dx, dy);
       }
       return true;
@@ -548,6 +558,7 @@
   {onpointermove}
   onpointerup={(event) => finish(event, 'end')}
   onpointercancel={(event) => finish(event, 'cancel')}
+  onlostpointercapture={(event) => finish(event, 'cancel')}
   onpointerleave={() => people.set('pointer', null)}
   oncontextmenu={(event) => event.preventDefault()}
   ondragover={(event) => {

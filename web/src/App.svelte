@@ -3,6 +3,7 @@
   import Landing, { type Request } from './components/Landing.svelte';
   import WorkspaceView from './components/WorkspaceView.svelte';
   import { bareInvite, createRoom } from './generated/net/fire_moss_net';
+  import { Latest } from './lib/latest';
   import { loadNetworking } from './lib/net/session';
   import { areaFromText, inviteFromUrl, showInvite } from './lib/route';
   import { loadProfile, type Profile } from './lib/storage';
@@ -14,25 +15,31 @@
   let area = areaFromText(location.hash);
   let error = $state('');
   let busy = $state(false);
+  /** People can follow another link before the board of the last one is open. */
+  const latest = new Latest<Workspace>();
 
   async function open(request: Request, profile: Profile) {
-    if (busy) return;
     busy = true;
     error = '';
     try {
-      await loadNetworking();
-      const restore =
-        request.kind === 'restore' ? await Workspace.readBackup(request.file) : undefined;
-      const target = request.kind === 'join' ? request.invite : createRoom();
-      workspace = await Workspace.open(target, profile, restore);
+      const opened = await latest.open(async () => {
+        await loadNetworking();
+        const restore =
+          request.kind === 'restore' ? await Workspace.readBackup(request.file) : undefined;
+        const target = request.kind === 'join' ? request.invite : createRoom();
+        return Workspace.open(target, profile, restore);
+      });
+      // Something else is being opened.
+      if (!opened) return;
+      busy = false;
+      workspace = opened;
       if (request.kind === 'join') {
         workspace.destination = request.area ?? (request.invite === invite ? area : null);
       }
     } catch (cause) {
+      busy = false;
       console.error('Opening a board failed', cause);
       error = `The board could not be opened: ${messageOf(cause, 'something went wrong')}`;
-    } finally {
-      busy = false;
     }
   }
 
@@ -89,7 +96,12 @@
     workspace = null;
     invite = next;
     const profile = loadProfile();
-    if (profile) void open({ kind: 'join', invite: next }, profile);
+    if (profile) {
+      void open({ kind: 'join', invite: next }, profile);
+    } else {
+      latest.forget();
+      busy = false;
+    }
   }}
   onpagehide={(event) => {
     // Lets others drop our cursor at once instead of waiting for a timeout.

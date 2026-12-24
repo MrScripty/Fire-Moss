@@ -29,6 +29,9 @@ type Notes = Map<string, { path: Path; was: Note | null }>;
 
 const NOTES = Symbol('notes');
 
+/** Changes this soon after each other are one step, like the letters of a word. */
+const TOGETHER_MS = 500;
+
 const keyOf = (path: Path) => JSON.stringify(path);
 
 export class BoardHistory extends Y.UndoManager {
@@ -38,10 +41,12 @@ export class BoardHistory extends Y.UndoManager {
   #latest: { path: Path; was: Note | null }[] = [];
   /** Holds back the news of an undo until the document has settled. */
   #held: (() => void)[] | null = null;
+  /** The action that keeps the current step open. */
+  #action: symbol | null = null;
 
   /** `repair` runs first after each undo and redo, for what has a better remedy than the earlier value. */
   constructor(root: Y.Map<Y.Map<unknown>>, trackedOrigins: Set<unknown>, repair: () => void) {
-    super(root, { trackedOrigins, captureTimeout: 500 });
+    super(root, { trackedOrigins, captureTimeout: TOGETHER_MS });
     this.#root = root as Y.Map<unknown>;
     this.#repair = repair;
     root.observeDeep((events, { origin }) => {
@@ -59,6 +64,37 @@ export class BoardHistory extends Y.UndoManager {
 
   override redo() {
     return this.#whole('redoing', () => super.redo());
+  }
+
+  /** Makes the next change a new step, except during an action. */
+  checkpoint(): void {
+    if (!this.#action) this.stopCapturing();
+  }
+
+  /**
+   * Makes everything until the returned function is called one step, however
+   * long that takes, apart from what came before and what comes after. Another
+   * action ends this one.
+   */
+  begin(): () => void {
+    const action = Symbol('action');
+    this.#action = action;
+    this.captureTimeout = Infinity;
+    this.stopCapturing();
+    return () => {
+      if (this.#action !== action) return;
+      this.#action = null;
+      this.captureTimeout = TOGETHER_MS;
+      this.stopCapturing();
+    };
+  }
+
+  /**
+   * Counts the next change to the same step as the last one, however long ago
+   * that was, unless a new step was asked for since.
+   */
+  resume(): void {
+    if (this.lastChange > 0) this.lastChange = Date.now();
   }
 
   /** Text editors move their cursor on this, for which they need the new text. */

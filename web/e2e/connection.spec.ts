@@ -107,6 +107,41 @@ test('a board is still there after a reload, and edits made alone are shared lat
   await expect(ben.page.getByRole('group', { name: 'Note: written alone' })).toBeVisible();
 });
 
+test('of two links that are opened in quick succession, the last one wins', async ({ person }) => {
+  const [ana, ben, cleo] = [await person('Ana'), await person('Ben'), await person('Cleo')];
+  const links: string[] = [];
+  for (const someone of [ana, ben]) {
+    await someone.startBoard();
+    await someone.page.mouse.dblclick(400, 300);
+    await someone.page.keyboard.type(`from ${someone.name}`);
+    await someone.page.keyboard.press('Escape');
+    links.push(await someone.inviteLink());
+  }
+  const [first, second] = links as [string, string];
+
+  // Keeps the first board from being opened until the second link is followed.
+  const { promise: followed, resolve: follow } = Promise.withResolvers<void>();
+  let waiting = 0;
+  await cleo.page.route('**/*.wasm', async (route) => {
+    waiting += 1;
+    await followed;
+    await route.continue();
+  });
+  await cleo.page.goto(first);
+  await cleo.page.getByLabel('Your name').fill('Cleo');
+  await cleo.page.getByRole('button', { name: 'Join the board' }).click();
+  await expect(cleo.page.getByRole('button', { name: 'Opening the board' })).toBeVisible();
+  await expect.poll(() => waiting).toBe(1);
+  await cleo.page.evaluate((hash) => (location.hash = hash), new URL(second).hash);
+  await expect(cleo.page.getByRole('button', { name: 'Opening the board' })).toBeVisible();
+  follow();
+
+  await expect(cleo.page.getByRole('group', { name: 'Note: from Ben' })).toBeVisible();
+  await expect(cleo.page.getByRole('group', { name: 'Note: from Ana' })).toHaveCount(0);
+  await cleo.sees(ben);
+  await expect(ana.page.getByText('Only you are here')).toBeVisible();
+});
+
 test('three people all see each other', async ({ person }) => {
   const [ana, ben] = await together(person);
   const cleo = await person('Cleo');

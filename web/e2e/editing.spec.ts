@@ -45,6 +45,70 @@ test('undo while writing puts the text cursor back as well', async ({ person }) 
   await expect(ben.page.getByRole('group', { name: 'Note: one two three' })).toBeVisible();
 });
 
+test('undo takes back a whole drag, also after a pause in the middle', async ({ person }) => {
+  const ana = await person('Ana');
+  await ana.startBoard();
+  const { mouse, keyboard } = ana.page;
+  await mouse.dblclick(400, 300);
+  await keyboard.type('box');
+  await keyboard.press('Escape');
+  const note = ana.page.getByRole('group', { name: 'Note: box' });
+  const corner = ana.page.locator('[data-corner=se]');
+  const box = async () => (await note.boundingBox())!;
+  const start = await box();
+  /** Longer than what Yjs counts as one change. */
+  const pause = () => ana.page.waitForTimeout(700);
+  const isAt = (x: number, width = start.width) =>
+    expect
+      .poll(async () => {
+        const now = await box();
+        return [Math.round(now.x - start.x), Math.round(now.width - width)];
+      })
+      .toEqual([x, 0]);
+
+  const drag = async (from: [number, number]) => {
+    await mouse.move(...from);
+    await mouse.down();
+    await mouse.move(from[0] + 40, from[1], { steps: 4 });
+    await pause();
+    await mouse.move(from[0] + 100, from[1], { steps: 4 });
+  };
+  await drag([400, 300]);
+  await mouse.up();
+  await isAt(100);
+  const grip = (await corner.boundingBox())!;
+  await drag([grip.x + 13, grip.y + 13]);
+  await mouse.up();
+  await isAt(100, start.width + 100);
+  // A key that is held repeats after a moment.
+  await keyboard.down('ArrowRight');
+  await pause();
+  await keyboard.down('ArrowRight');
+  await keyboard.up('ArrowRight');
+  await isAt(116, start.width + 100);
+
+  await keyboard.press('Control+z');
+  await isAt(100, start.width + 100);
+  await keyboard.press('Control+z');
+  await isAt(100);
+  await keyboard.press('Control+z');
+  await isAt(0);
+
+  // The browser takes the pointer away, so nobody hears that it went up.
+  await drag([400, 300]);
+  await isAt(100);
+  await ana.board.evaluate((stage) => {
+    for (let id = 0; id < 100; id += 1) {
+      if (stage.hasPointerCapture(id)) stage.releasePointerCapture(id);
+    }
+  });
+  await mouse.move(600, 500, { steps: 4 });
+  await mouse.up();
+  await isAt(100);
+  await keyboard.press('Control+z');
+  await isAt(0);
+});
+
 test('drawing appears for others while it is being drawn', async ({ person }) => {
   const [ana, ben] = await together(person);
   await ana.page.keyboard.press('p');

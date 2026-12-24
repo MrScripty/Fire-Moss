@@ -21,6 +21,7 @@ import {
   type Tone,
 } from '../board/items';
 import { Move } from '../board/move';
+import type { BoardHistory } from '../board/undo';
 import { MAX_STROKE_CHUNK } from '../net/protocol';
 import type { Workspace } from '../workspace.svelte';
 import {
@@ -71,6 +72,27 @@ export interface Gesture {
   end(): void;
   /** The gesture was interrupted, for example by a second finger. */
   cancel(): void;
+}
+
+/** Makes all that a gesture changes one undo step, also when it is interrupted. */
+export function asOneStep(history: BoardHistory, begin: () => Gesture | null): Gesture | null {
+  const settle = history.begin();
+  let gesture: Gesture | null = null;
+  try {
+    gesture = begin();
+  } finally {
+    if (!gesture) settle();
+  }
+  if (!gesture) return null;
+  const { move, end, cancel } = gesture;
+  const last = (step: () => void) => () => {
+    try {
+      step();
+    } finally {
+      settle();
+    }
+  };
+  return { move, end: last(end), cancel: last(cancel) };
 }
 
 const DRAG_THRESHOLD_PX = 4;
@@ -147,7 +169,6 @@ export function moveGesture(
       const dy = pointer.py - start.py;
       if (!dragging) {
         if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
-        board.checkpoint();
         dragging = new Move(board, items, selection);
       }
       apply.push({ dx: dx / camera.zoom, dy: dy / camera.zoom });
@@ -167,7 +188,6 @@ export function moveGesture(
       }
       const gallery = target && board.collect(target, [...selection]);
       if (gallery) workspace.select([gallery]);
-      board.checkpoint();
     },
     cancel() {
       apply.flush();
@@ -231,7 +251,6 @@ export function resizeGesture(
   if (!item) return null;
   const origin: Rect = { x: item.x, y: item.y, w: item.w, h: item.h };
   const fixedAspect = ['image', 'stroke', 'video', 'screen'].includes(item.type);
-  board.checkpoint();
   const apply = perFrame((patch: Patch) => board.update([[id, patch]]));
   return {
     move(pointer) {
@@ -239,13 +258,8 @@ export function resizeGesture(
       const dy = (pointer.py - start.py) / camera.zoom;
       apply.push(resize(origin, corner, dx, dy, fixedAspect !== pointer.shift));
     },
-    end() {
-      apply.flush();
-      board.checkpoint();
-    },
-    cancel() {
-      apply.flush();
-    },
+    end: apply.flush,
+    cancel: apply.flush,
   };
 }
 
@@ -304,7 +318,6 @@ export function strokeGesture(
     end() {
       clearInterval(timer);
       const { points: boxed, ...rect } = boxStroke(points, size);
-      board.checkpoint();
       board.add(
         { type: 'stroke', ...rect, boxW: rect.w, boxH: rect.h, color, size, points: boxed },
         id,
@@ -340,7 +353,6 @@ export function boxGesture(
     },
     end() {
       setDraft(null);
-      board.checkpoint();
       // A click without a drag places a shape of a handy size.
       if (!rect || Math.hypot(rect.w, rect.h) * camera.zoom < DRAG_THRESHOLD_PX) {
         rect = { x: from.x - 80, y: from.y - 45, w: 160, h: 90 };
@@ -415,7 +427,6 @@ export function lineGesture(
     end() {
       const line = end.result();
       if (!line || Math.hypot(line.box.w, line.box.h) * camera.zoom < DRAG_THRESHOLD_PX) return;
-      board.checkpoint();
       const { box, from, to } = line;
       const id = board.add({ type: 'shape', ...look, ...box, from, to });
       workspace.tool = 'select';
@@ -442,9 +453,7 @@ export function lineEndGesture(
     end() {
       const moved = end.result();
       if (!moved) return;
-      workspace.board.checkpoint();
       workspace.board.reconnect(line.id, moved.box, moved.from, moved.to);
-      workspace.board.checkpoint();
     },
     cancel: () => setDraft(null),
   };
@@ -480,7 +489,6 @@ export function branchGesture(
       const line = end.result();
       const far = Math.hypot(last.px - start.px, last.py - start.py) >= DRAG_THRESHOLD_PX * 4;
       if (!line || !far) return;
-      board.checkpoint();
       let { to } = line;
       if (!to && !last.alt) {
         const at = camera.toBoard(last.px, last.py);
@@ -532,7 +540,6 @@ export function eraseGesture(
   start: PointerInfo,
   itemAt: (px: number, py: number) => string | null,
 ): Gesture {
-  board.checkpoint();
   const erase = ({ px, py }: PointerInfo) => {
     const id = itemAt(px, py);
     const type = id && items.get(id)?.type;

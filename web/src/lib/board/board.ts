@@ -71,7 +71,7 @@ const MAX_TITLE = 120;
 
 export class Board {
   readonly doc: Y.Doc;
-  readonly undo: Y.UndoManager;
+  readonly undo: BoardHistory;
   /** Told which items are about to be deleted, while they can still be found. */
   leaving: ((ids: ReadonlySet<string>) => void) | null = null;
   /** Noted with the files and versions that are added here. */
@@ -541,9 +541,9 @@ export class Board {
     });
   }
 
-  /** Makes the next change a separate undo step. */
+  /** Makes the next change a separate undo step, unless it is part of a gesture. */
   checkpoint(): void {
-    this.undo.stopCapturing();
+    this.undo.checkpoint();
   }
 
   #edit(change: () => void): void {
