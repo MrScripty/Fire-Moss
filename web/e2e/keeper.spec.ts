@@ -31,6 +31,8 @@ async function controlPage(person: Person): Promise<Page> {
 }
 
 test('a board stays open after everyone has left', async ({ person }) => {
+  // Three people in a row, and the program starts twice.
+  test.slow();
   const ana = await person('Ana');
   // Nothing answers there, like where the app is not installed.
   await knows(ana, 'http://127.0.0.1:9');
