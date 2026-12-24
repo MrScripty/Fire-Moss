@@ -5,6 +5,7 @@
   import BoardMenu from './BoardMenu.svelte';
   import CommentsButton from './comments/CommentsButton.svelte';
   import FilesDialog from './FilesDialog.svelte';
+  import HistoryButton from './history/HistoryButton.svelte';
   import Icon from './Icon.svelte';
   import PresentDialog from './PresentDialog.svelte';
   import ShareDialog from './ShareDialog.svelte';
@@ -110,6 +111,7 @@
     <Icon name="folder" />
   </button>
   <CommentsButton />
+  <HistoryButton />
   <button
     class="icon-button"
     aria-label="Present this board"

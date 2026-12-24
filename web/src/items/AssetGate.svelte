@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { getWorkspace } from '../lib/context';
+  import { getSurroundings } from '../lib/context';
   import { formatBytes } from '../lib/format';
 
   const {
@@ -10,7 +10,7 @@
     children,
   }: { asset: string; bytes: number; name: string; children: Snippet<[Blob]> } = $props();
 
-  const { assets } = getWorkspace();
+  const { assets } = getSurroundings();
   const state = $derived(assets.states.get(asset));
   const received = $derived(state?.status === 'loading' ? state.received : 0);
 

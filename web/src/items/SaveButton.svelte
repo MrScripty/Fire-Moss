@@ -1,10 +1,10 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
   import type { FileLike } from '../lib/board/items';
-  import { getWorkspace } from '../lib/context';
+  import { getSurroundings } from '../lib/context';
 
   const { item }: { item: FileLike } = $props();
-  const workspace = getWorkspace();
+  const workspace = getSurroundings();
 </script>
 
 <button

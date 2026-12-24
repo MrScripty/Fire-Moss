@@ -306,7 +306,8 @@ dialog::backdrop {
   background: light-dark(rgb(24 32 30 / 32%), rgb(0 0 0 / 55%));
 }
 
-dialog h2 {
+/* Not for the board as it was, which is a dialog around notes with text of their own. */
+dialog:where(.panel) h2 {
   margin: 0 0 6px;
   font-size: 1.3rem;
   font-weight: 600;
@@ -314,7 +315,7 @@ dialog h2 {
   line-height: 1.25;
 }
 
-dialog p {
+dialog:where(.panel) p {
   margin: 0 0 16px;
   color: var(--text-soft);
 }

@@ -1,13 +1,13 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import type { NoteItem } from '../lib/board/items';
-  import { getWorkspace } from '../lib/context';
+  import { getSurroundings } from '../lib/context';
   import { renderMarkdown, toggleTask } from '../lib/markdown/render';
   import SheetGrid from './SheetGrid.svelte';
   import TextEditor from './TextEditor.svelte';
 
   const { item }: { item: NoteItem } = $props();
-  const workspace = getWorkspace();
+  const workspace = getSurroundings();
   const PADDING = 14;
 
   let content: HTMLElement | undefined = $state();
