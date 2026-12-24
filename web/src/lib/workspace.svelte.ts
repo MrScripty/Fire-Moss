@@ -7,6 +7,7 @@ import { AssetDb } from './assets/db';
 import { itemFromFile } from './assets/import';
 import { AssetLibrary } from './assets/library.svelte';
 import { readBackup, writeBackup, type Backup } from './backup';
+import { inOrder, isArea, layered, roomBeside, withContents } from './board/areas';
 import { BACKDROPS, type Backdrop } from './board/backdrop';
 import { Board, byStacking, galleryKind } from './board/board';
 import { PLAIN_INK, type Item, type Route, type ShapeKind, type Tone } from './board/items';
@@ -34,7 +35,8 @@ import { Screens } from './screen/screens.svelte';
 import { rememberBoard, type Profile } from './storage';
 import { Voice } from './voice/voice.svelte';
 
-export type Tool = 'select' | 'hand' | 'comment' | 'note' | 'sheet' | 'pen' | 'eraser' | ShapeKind;
+export type Tool =
+  'select' | 'hand' | 'comment' | 'note' | 'sheet' | 'pen' | 'eraser' | 'area' | ShapeKind;
 
 /** A stroke someone else is still drawing. */
 export interface LiveStroke {
@@ -66,6 +68,10 @@ export class Workspace {
   /** Applied to the next shape, like the ink. */
   fill = $state<Tone>('clear');
   route = $state<Route>('straight');
+  /** Applied to the next area. */
+  areaTone = $state<Tone>('moss');
+  /** The area that the dragged items would lie in if they were released now. */
+  landing = $state<string | null>(null);
   /** What the dragged items would join if they were released now. */
   dropTarget = $state<string | null>(null);
   /** Formats the note being written. */
@@ -78,6 +84,8 @@ export class Workspace {
   active = $state<string | null>(null);
   online = $state(false);
   title = $state('');
+  /** The area a link leads to, until it is on screen. */
+  destination = $state<string | null>(null);
   backdrop = $state<Backdrop>(BACKDROPS[0]);
   /** The peer whose view we mirror. */
   following = $state<string | null>(null);
@@ -88,6 +96,9 @@ export class Workspace {
   linkVersion = $state(0);
 
   readonly stacked = $derived([...this.items.values()].sort(byStacking));
+  /** The same items in the order they are drawn in. */
+  readonly layers = $derived(layered(this.stacked));
+  readonly areas = $derived(inOrder([...this.items.values()].filter(isArea)));
 
   #view: BoardView;
   #nextNotice = 0;
@@ -277,11 +288,28 @@ export class Workspace {
     this.board.checkpoint();
   }
 
-  removeSelected(): void {
-    for (const id of this.selection) if (id === this.screens.sharing) this.screens.stop();
+  /** What lies in a selected area stays, unless it is asked for as well. */
+  removeSelected(contents = false): void {
+    const gone = contents ? withContents(this.selection, this.items) : new Set(this.selection);
+    for (const id of gone) if (id === this.screens.sharing) this.screens.stop();
     this.board.checkpoint();
-    this.board.remove([...this.selection]);
+    this.board.remove(gone);
     this.select([]);
+  }
+
+  /** Copies the selection. An area is copied with what lies in it, to a free place beside it. */
+  duplicateSelected(): void {
+    const items = [...withContents(this.selection, this.items)]
+      .map((id) => this.items.get(id))
+      .filter((item) => item !== undefined && item.type !== 'screen')
+      .sort(byStacking);
+    const bounds = boundsOf(items.filter(isArea));
+    this.board.checkpoint();
+    const ids = items.map(({ id }) => id);
+    const copies = bounds
+      ? this.board.duplicate(ids, roomBeside(bounds, this.areas), 0)
+      : this.board.duplicate(ids, 24);
+    this.select(copies.filter((_, index) => this.selection.has(ids[index]!)));
   }
 
   // Files
@@ -390,6 +418,12 @@ export class Workspace {
     const bounds = boundsOf(this.items.values());
     if (bounds) this.camera.fit(bounds);
     else this.camera.centerOn({ x: 0, y: 0 }, 1);
+  }
+
+  /** Moves the board so that all of something is in view. */
+  show(rect: Rect): void {
+    this.following = null;
+    this.camera.fit(rect);
   }
 
   notify(text: string, tone: Notice['tone'] = 'info'): void {

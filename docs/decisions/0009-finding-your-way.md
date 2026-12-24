@@ -1,0 +1,54 @@
+# 9. Finding your way on a large board
+
+Accepted, December 2026.
+
+## Context
+
+A project grows until nobody knows where things are. Groups need parts of a board that have a name, that
+can be moved as one, and that they can send each other to. Several people change the same part at once,
+and pages that were opened before this change stay open for days.
+
+## Decision
+
+**An area is an item** (`type: 'area'`) in the same shared map as the others. Selecting, undo, presence
+and duplicating work on it without a second mechanism, and older pages skip item types they do not know
+without changing them.
+
+**What lies in an area follows from position and is not stored.** An item belongs to an area when its
+middle is inside and it is smaller than the area. The areas in an area belong to it by the same rule, and
+a line when both of its ends do (`board/areas.ts`). So nobody has to keep a list correct: not an older
+page that drags something out, not an undo, not two people who change the area and its contents while
+they are apart.
+
+**Moving an area writes the place of everything in it** (`board/move.ts`), because older pages only know
+places on the board. Two rules keep simultaneous moves sensible: whoever takes something out of an area
+that is on the move keeps it, and when two people drag the same area, the one whose change lost lets go,
+so that the contents never scatter. Moves of many items are sent in larger steps.
+
+**The inside of an area is as good as empty.** Only its edge and its title take the pointer. A selection
+rectangle takes an area only when it encloses all of it, and lines do not hold on to one they are drawn in.
+
+**Areas are drawn behind everything**, the largest first, and are not restacked by hand. The exception
+is something larger that an area marks a part of, such as a floor plan: there it is drawn on top.
+
+**A link to an area is the invite followed by `&area=` and its id.** `&` cannot occur in an invite. Parts
+that a version does not know are ignored, so later ones can be added without breaking anything.
+
+## Alternatives
+
+- **Storing the area in each item**, with places relative to it. Moving an area would then be a single
+  change. But older pages would show the contents in the wrong place and write wrong places back, and
+  items whose area was deleted elsewhere would jump.
+- **Storing the area in each item, and places as they are.** Two sources for one fact, which older pages,
+  undo and simultaneous edits would make disagree.
+- **Putting the area into the query of the link.** Older pages would open the board, but the web server
+  would see which area is visited, and going to an area would load the page again.
+
+## Consequences
+
+- Whatever is in the way when an area is put down, or drawn around something, belongs to it from then on.
+- A page from before this change shows no areas. It says that a link to one is damaged, until it is
+  loaded again.
+- A comment on the empty inside of an area is about that place on the board, and stays there when the area
+  moves. A comment on its title or edge goes along.
+- A link to an area is also an invite.

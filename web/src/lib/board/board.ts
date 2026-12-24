@@ -1,8 +1,8 @@
 /** The shared document behind a board, and every way the app changes it. */
 import * as Y from 'yjs';
-import { rowLayout } from '../canvas/geometry';
+import { rowLayout, type Point } from '../canvas/geometry';
 import { gridFrom, tableFromText, tableOf, toMarkdownTable, type Cells } from '../sheet/grid';
-import { oneOf } from '../decode';
+import { finite, oneOf } from '../decode';
 import { BACKDROPS, type Backdrop } from './backdrop';
 import { holderOf, resolveLine, type LineBox } from './diagram';
 import {
@@ -35,6 +35,7 @@ export type Patch = Partial<{
   color: string;
   size: number;
   fill: Tone;
+  title: string;
   route: Route;
   from: string | null;
   to: string | null;
@@ -108,6 +109,13 @@ export class Board {
       if (item && isFileLike(item) && item.type === kind) members.push(item);
     }
     return members.sort(bySlot);
+  }
+
+  /** Where an item is stored to be, without reading the rest of it. */
+  placeOf(id: string): Point | null {
+    const entry = this.#items.get(id);
+    const [x, y] = [entry?.get('x'), entry?.get('y')];
+    return typeof x === 'number' && typeof y === 'number' ? { x, y } : null;
   }
 
   /** The text of a note, or the label of a shape. */
@@ -231,7 +239,7 @@ export class Board {
     this.update([[id, { x, y, w, h, flipX, flipY, from, to }]]);
   }
 
-  duplicate(ids: Iterable<string>, offset: number): string[] {
+  duplicate(ids: Iterable<string>, offset: number, down = offset): string[] {
     const copies = new Map<string, string>();
     this.#edit(() => {
       const items = [...ids]
@@ -242,7 +250,7 @@ export class Board {
       for (const item of items) {
         const { id, ...fields } = item;
         z += 1;
-        const moved = { ...fields, x: item.x + offset, y: item.y + offset, z };
+        const moved = { ...fields, x: item.x + offset, y: item.y + down, z };
         if (moved.type === 'gallery') {
           const { members, ...gallery } = moved;
           const inside = new Map(members.map((member) => [member.id, crypto.randomUUID()]));
@@ -493,6 +501,7 @@ export class Board {
     // Made up front: two people adding a label at once would lose one of them.
     if (fields.type === 'shape' && !('text' in fields)) entry.set('text', new Y.Text());
     if (fields.type === 'note' && !('cells' in fields)) entry.set('cells', new Y.Map());
+    if (fields.type === 'area') entry.set('order', this.#lastOrder() + 1);
     this.#items.set(id, entry);
   }
 
@@ -510,6 +519,15 @@ export class Board {
 
   #bottomZ(): number {
     return this.#stack().reduce((bottom, z) => Math.min(bottom, z), 0);
+  }
+
+  #lastOrder(): number {
+    let last = 0;
+    for (const entry of this.#items.values()) {
+      if (!(entry instanceof Y.Map) || entry.get('type') !== 'area') continue;
+      last = Math.max(last, finite(entry.get('order')) ?? 0);
+    }
+    return last;
   }
 
   #stack(): number[] {

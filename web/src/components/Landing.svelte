@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { COLORS } from '../lib/board/presence.svelte';
-  import { inviteFromText } from '../lib/route';
+  import { areaFromText, inviteFromText } from '../lib/route';
   import {
     forgetBoard,
     loadProfile,
@@ -14,7 +14,9 @@
   import ThemePicker from './ThemePicker.svelte';
 
   export type Request =
-    { kind: 'create' } | { kind: 'join'; invite: string } | { kind: 'restore'; file: File };
+    | { kind: 'create' }
+    | { kind: 'join'; invite: string; area?: string | null }
+    | { kind: 'restore'; file: File };
 
   const {
     invite,
@@ -99,7 +101,8 @@
       <form
         onsubmit={(event) => {
           event.preventDefault();
-          if (link.trim()) open({ kind: 'join', invite: inviteFromText(link) });
+          if (link.trim())
+            open({ kind: 'join', invite: inviteFromText(link), area: areaFromText(link) });
         }}
       >
         <label class="field">

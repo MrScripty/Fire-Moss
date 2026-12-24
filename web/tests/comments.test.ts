@@ -445,5 +445,16 @@ describe('the words of comments', () => {
     expect(caveat(onCell, { ...sheet, rows: 19 } as Item)).toMatch('removed');
     expect(caveat(onCell, { ...sheet, view: 'text' } as Item)).toMatch('turned into text');
     expect(placeName(onCell.anchor, sheet, '')).toBe('Cell D20');
+    const wiring = { id: 'a', type: 'area', title: 'Wiring', tone: 'moss', order: 1 };
+    const onArea: Anchor = {
+      kind: 'point',
+      item: 'a',
+      asset: null,
+      area: { x: 1, y: 0, w: 0, h: 0 },
+    };
+    expect(placeName(onArea, wiring as unknown as Item, '')).toBe('“Wiring”');
+    expect(placeName(onArea, { ...wiring, title: '' } as unknown as Item, '')).toBe(
+      'An untitled area',
+    );
   });
 });

@@ -170,6 +170,32 @@ legend {
   box-shadow: var(--lift);
 }
 
+/* The fill and the rim of an area and its title, by the name of the background. */
+[data-tone='paper'] {
+  --fill: var(--tone-paper);
+  --rim: var(--line-strong);
+}
+[data-tone='moss'] {
+  --fill: var(--tone-moss);
+  --rim: var(--tone-moss-edge);
+}
+[data-tone='ember'] {
+  --fill: var(--tone-ember);
+  --rim: var(--tone-ember-edge);
+}
+[data-tone='sky'] {
+  --fill: var(--tone-sky);
+  --rim: var(--tone-sky-edge);
+}
+[data-tone='sun'] {
+  --fill: var(--tone-sun);
+  --rim: var(--tone-sun-edge);
+}
+[data-tone='clear'] {
+  --fill: var(--canvas);
+  --rim: var(--line-strong);
+}
+
 /* What files, galleries, spreadsheets and shared screens on the board look like. */
 .card {
   width: 100%;

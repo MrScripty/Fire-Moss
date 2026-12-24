@@ -9,7 +9,6 @@
     holderAt,
     lineEndGesture,
     lineGesture,
-    looseLines,
     marqueeGesture,
     moveGesture,
     noteGesture,
@@ -20,11 +19,14 @@
     type Gesture,
     type PointerInfo,
   } from '../lib/canvas/gestures';
+  import { areaAroundSelection, areaGesture } from '../lib/canvas/area-gestures';
   import { isBox, isLine } from '../lib/board/items';
+  import { Move } from '../lib/board/move';
   import { overlaps, strokePath, type Corner } from '../lib/canvas/geometry';
   import { commentGesture } from '../lib/comments/gesture';
   import { inkColor } from './ink';
   import Drawing from '../items/Drawing.svelte';
+  import AreaTitles from './AreaTitles.svelte';
   import Backdrop from './Backdrop.svelte';
   import CommentLayer from './comments/CommentLayer.svelte';
   import Cursors from './Cursors.svelte';
@@ -62,7 +64,7 @@
   const shown = $derived.by(() => {
     const { x, y, w, h } = camera.visible;
     const near = { x: x - w / 2, y: y - h / 2, w: w * 2, h: h * 2 };
-    return workspace.stacked.filter(
+    return workspace.layers.filter(
       (item) =>
         item.type === 'audio' ||
         item.type === 'video' ||
@@ -148,6 +150,8 @@
         return noteGesture(workspace, 'text', pointer);
       case 'sheet':
         return noteGesture(workspace, 'sheet', pointer);
+      case 'area':
+        return areaGesture(workspace, pointer, setDraft);
       case 'line':
       case 'arrow':
         return lineGesture(workspace, tool, pointer, setDraft);
@@ -221,7 +225,7 @@
     if (!item) return;
     const { type } = item;
     const models = type === 'gallery' && item.kind === 'model';
-    if (type === 'note' || type === 'model' || type === 'shape' || models) {
+    if (type === 'note' || type === 'model' || type === 'shape' || type === 'area' || models) {
       if (type === 'shape') workspace.board.ensureText(id);
       workspace.select([id]);
       workspace.activate(id);
@@ -348,6 +352,7 @@
     d: 'diamond',
     l: 'line',
     a: 'arrow',
+    f: 'area',
   } as const;
 
   function onkeydown(event: KeyboardEvent) {
@@ -390,7 +395,8 @@
     if (key === 'z') shift ? board.undo.redo() : board.undo.undo();
     else if (key === 'y') board.undo.redo();
     else if (key === 'a') workspace.select(items.keys());
-    else if (key === 'd') workspace.select(board.duplicate([...selection], 24));
+    else if (key === 'd') workspace.duplicateSelected();
+    else if (key === 'g') areaAroundSelection(workspace);
     else return false;
     return true;
   }
@@ -411,7 +417,7 @@
       return true;
     }
     if ((key === 'Delete' || key === 'Backspace') && selection.size > 0) {
-      workspace.removeSelected();
+      workspace.removeSelected(event.shiftKey);
       return true;
     }
     const nudges: Record<string, [number, number]> = {
@@ -427,13 +433,7 @@
       const [dx, dy] = [nudge[0] * step, nudge[1] * step];
       if (selection.size === 0) camera.pan(-dx * 5, -dy * 5);
       else {
-        looseLines(workspace);
-        const moved: [string, { x: number; y: number }][] = [];
-        for (const id of selection) {
-          const item = items.get(id);
-          if (item) moved.push([id, { x: item.x + dx, y: item.y + dy }]);
-        }
-        workspace.board.update(moved);
+        new Move(workspace.board, items, selection).to(dx, dy);
       }
       return true;
     }
@@ -535,6 +535,7 @@
     {/if}
   </div>
 
+  <AreaTitles />
   <SelectionFrame target={draft?.kind === 'shape' ? draft.target : null} />
   <CommentLayer />
   <Cursors />

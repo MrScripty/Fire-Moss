@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Area from '../items/Area.svelte';
   import Clip from '../items/Clip.svelte';
   import Drawing from '../items/Drawing.svelte';
   import FileCard from '../items/FileCard.svelte';
@@ -44,9 +45,12 @@
         return `Gallery of ${item.members.length} ${PLURALS[item.kind]}`;
       case 'screen':
         return 'Shared screen';
+      case 'area':
+        return item.title ? `Area ${item.title}` : 'Untitled area';
     }
   });
-  const isDrawing = $derived(item.type === 'stroke' || item.type === 'shape');
+  /** Only parts of these can be taken hold of, not the box around them. */
+  const isOpen = $derived(['stroke', 'shape', 'area'].includes(item.type));
 
   function onfocus(event: FocusEvent) {
     // Only keyboard focus selects; pointers are handled by the stage.
@@ -59,7 +63,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
-  class={['item', { drawing: isDrawing }]}
+  class={['item', { open: isOpen }]}
   style:transform="translate({item.x}px, {item.y}px)"
   style:width="{item.w}px"
   style:height="{item.h}px"
@@ -86,6 +90,8 @@
     <Gallery {item} />
   {:else if item.type === 'screen'}
     <Screen {item} />
+  {:else if item.type === 'area'}
+    <Area {item} />
   {/if}
 </div>
 
@@ -97,7 +103,7 @@
     transform-origin: 0 0;
   }
 
-  .drawing {
+  .open {
     pointer-events: none;
   }
 

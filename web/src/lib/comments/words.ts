@@ -16,6 +16,8 @@ export function nameOf(item: Item): string {
       return 'a gallery';
     case 'screen':
       return 'a shared screen';
+    case 'area':
+      return quoted(item.title, 'an untitled area');
     default:
       return item.name.slice(-120);
   }

@@ -2,6 +2,7 @@
  * What the pointer does on the board. One gesture runs at a time, from the
  * first pointer going down until the last one goes up.
  */
+import { areaAround, isArea } from '../board/areas';
 import { galleryKind, type Patch } from '../board/board';
 import { attach, endsOf, holderOf, lineBox } from '../board/diagram';
 import {
@@ -19,12 +20,14 @@ import {
   type ShapeKind,
   type Tone,
 } from '../board/items';
+import { Move } from '../board/move';
 import { MAX_STROKE_CHUNK } from '../net/protocol';
 import type { Workspace } from '../workspace.svelte';
 import {
   boxStroke,
   contains,
   coverage,
+  encloses,
   overlaps,
   packPoint,
   rectBetween,
@@ -78,13 +81,22 @@ const SHEET_SIZE = { w: 420, h: 250 };
 /** Items this much on top of each other are meant to go together. */
 const TOGETHER = 0.5;
 
+/** Everything written is sent to everyone, so moving very much at once takes bigger steps. */
+const MS_PER_MOVED_ITEM = 0.2;
+
 /** Runs `apply` at most once per frame, always with the newest value. */
-function perFrame<T>(apply: (value: T) => void) {
+function perFrame<T>(apply: (value: T) => void, least: () => number = () => 0) {
   let frame = 0;
+  let last = -Infinity;
   let pending: { value: T } | null = null;
+  const next = () => {
+    if (performance.now() - last < least()) frame = requestAnimationFrame(next);
+    else flush();
+  };
   const flush = () => {
     cancelAnimationFrame(frame);
     frame = 0;
+    last = performance.now();
     if (pending) {
       const { value } = pending;
       pending = null;
@@ -94,7 +106,7 @@ function perFrame<T>(apply: (value: T) => void) {
   return {
     push(value: T) {
       pending = { value };
-      frame ||= requestAnimationFrame(flush);
+      frame ||= requestAnimationFrame(next);
     },
     flush,
     drop() {
@@ -117,54 +129,38 @@ export function panGesture({ camera }: Workspace, start: PointerInfo): Gesture {
   };
 }
 
-/**
- * Prepares selected lines for moving. One that is moved by itself lets go of
- * its items; one that moves together with them keeps holding on.
- */
-export function looseLines({ board, items, selection }: Workspace): void {
-  for (const id of selection) {
-    const line = items.get(id);
-    if (!line || !isLine(line)) continue;
-    const { from, to } = line;
-    const ends = Object.entries({ from, to }).filter(([, end]) => end && !selection.has(end));
-    board.detach(
-      id,
-      ends.map(([name]) => name as 'from' | 'to'),
-    );
-  }
-}
-
 export function moveGesture(
   workspace: Workspace,
   start: PointerInfo,
   onClick: () => void,
 ): Gesture {
   const { board, camera, items, selection } = workspace;
-  const origins = new Map<string, Point>();
-  const chosen = [...selection].map((id) => items.get(id)).filter((item) => item !== undefined);
-  for (const { id, x, y } of chosen) origins.set(id, { x, y });
-  let dragging = false;
-  const apply = perFrame(({ dx, dy }: { dx: number; dy: number }) =>
-    board.update([...origins].map(([id, at]) => [id, { x: at.x + dx, y: at.y + dy }])),
+  let dragging: Move | null = null;
+  const apply = perFrame(
+    ({ dx, dy }: { dx: number; dy: number }) => dragging?.to(dx, dy),
+    () => (dragging?.size ?? 0) * MS_PER_MOVED_ITEM,
   );
+  const home = areaOfFirst(workspace);
   return {
     move(pointer) {
       const dx = pointer.px - start.px;
       const dy = pointer.py - start.py;
       if (!dragging) {
         if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
-        dragging = true;
         board.checkpoint();
-        looseLines(workspace);
+        dragging = new Move(board, items, selection);
       }
       apply.push({ dx: dx / camera.zoom, dy: dy / camera.zoom });
       const at = camera.toBoard(pointer.px, pointer.py);
       workspace.dropTarget = pointer.alt ? null : joinable(workspace, at);
+      const area = areaOfFirst(workspace);
+      workspace.landing = area === home ? null : area;
     },
     end() {
       apply.flush();
       const target = workspace.dropTarget;
       workspace.dropTarget = null;
+      workspace.landing = null;
       if (!dragging) {
         onClick();
         return;
@@ -176,8 +172,15 @@ export function moveGesture(
     cancel() {
       apply.flush();
       workspace.dropTarget = null;
+      workspace.landing = null;
     },
   };
+}
+
+/** The area that the first of the selected items lies in. */
+function areaOfFirst({ areas, items, selection }: Workspace): string | null {
+  const first = [...selection].map((id) => items.get(id)).find((item) => item && !isLine(item));
+  return (first && areaAround(first, areas)?.id) ?? null;
 }
 
 /**
@@ -201,7 +204,8 @@ function joinable({ items, selection, stacked }: Workspace, at: Point): string |
 /** The topmost item at a point that a line can hold on to. */
 export function holderAt({ stacked }: Workspace, at: Point, except?: string): Item | null {
   const under = (item: Item) => {
-    const holder = item.id !== except && holderOf(item);
+    // The inside of an area is as good as empty.
+    const holder = item.id !== except && !isArea(item) && holderOf(item);
     return holder !== false && holder !== null && contains(holder, at);
   };
   // Small items win, so that shapes inside a larger frame can be reached.
@@ -258,7 +262,10 @@ export function marqueeGesture(
     move(pointer) {
       const rect = rectBetween(from, camera.toBoard(pointer.px, pointer.py));
       setDraft({ kind: 'marquee', rect });
-      const inside = [...items.values()].filter((item) => overlaps(item, rect));
+      // An area only when all of it is, or nothing inside could be selected like this.
+      const inside = [...items.values()].filter((item) =>
+        isArea(item) ? encloses(rect, item) : overlaps(item, rect),
+      );
       workspace.select(new Set([...kept, ...inside.map((item) => item.id)]));
     },
     end: () => setDraft(null),

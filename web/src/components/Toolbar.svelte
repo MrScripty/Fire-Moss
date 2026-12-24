@@ -29,6 +29,7 @@
     { tool: 'hand', name: 'Move around', key: 'H' },
     { tool: 'note', name: 'Note', key: 'N' },
     { tool: 'sheet', name: 'Spreadsheet', key: 'S' },
+    { tool: 'area', name: 'Area', key: 'F' },
   ];
   const DRAWING: Entry[] = [
     { tool: 'pen', name: 'Pen', key: 'P' },
