@@ -30,7 +30,7 @@ sender proved to be an editor. `CHANGES_BOARD` in `protocol.ts` says so for ever
 | Presence: name, cursor, selection | Strokes while they are drawn |
 | Voice, and setting up direct connections | Pictures of a shared screen |
 | Confirming a picture of a shared screen | A new link |
-| Asking for files | |
+| Asking for files, earlier versions included | |
 
 Sharing a screen puts an item on the board, and comments are in the document, so viewers can do neither. The document of a viewer refuses changes in
 one place (`LookOnlyDoc`), beneath everything in the interface.

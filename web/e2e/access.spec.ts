@@ -63,12 +63,22 @@ test('someone who may only look sees everything live and can change nothing', as
   }
   await vera.drag(middle, [middle[0] + 120, middle[1] + 60]);
   await writeNote(vera.page, [900, 600], 'graffiti');
+  await vera.page.getByRole('img', { name: 'p.png' }).evaluate((image) => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(['x'], 'p.png', { type: 'image/png' }));
+    const { x, y } = image.getBoundingClientRect();
+    const at = { clientX: x + 4, clientY: y + 4, bubbles: true, cancelable: true };
+    for (const type of ['dragover', 'drop']) {
+      image.dispatchEvent(new DragEvent(type, { ...at, dataTransfer }));
+    }
+  });
+  await expect(vera.page.getByText('You can only look at this board')).toHaveCount(1);
   await vera.page.evaluate(() => {
     const clipboardData = new DataTransfer();
     clipboardData.setData('text/plain', 'pasted');
     window.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true }));
   });
-  await expect(vera.page.getByText('You can only look at this board')).toBeVisible();
+  await expect(vera.page.getByText('You can only look at this board')).toHaveCount(2);
   await ana.page.waitForTimeout(500);
   expect(await places()).toEqual(before);
   await expect(vera.page.getByText('graffiti')).toHaveCount(0);
@@ -153,6 +163,23 @@ test('someone who may only look finds areas, and passes on a link that only lets
   await walt.join(copied);
   await expect(walt.page.getByText('Looking only')).toBeVisible();
   await expect(walt.page.locator('.tab', { hasText: 'Seeds' })).toBeInViewport();
+});
+
+test('someone who may only look can compare versions and not add any', async ({ person }) => {
+  const [ana, vera] = [await person('Ana'), await person('Vera')];
+  const picture = (name: string, width: number) => ({
+    ...{ name, mimeType: 'image/png', buffer: png(width, 200) },
+  });
+  await ana.startBoard();
+  await ana.addFiles(picture('one.png', 300));
+  await ana.page.getByLabel(/^File for a new version of/).setInputFiles(picture('two.png', 320));
+  await vera.join(await ana.inviteLink('Can only look'));
+  await vera.page.getByRole('button', { name: /Show all versions/ }).click();
+  const dialog = vera.page.getByRole('dialog', { name: 'Versions of two.png' });
+  await expect(dialog.getByRole('listitem')).toHaveCount(2);
+  await expect(dialog.getByRole('button', { name: 'Save version 1' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: /Add|Bring back|remark/ })).toHaveCount(0);
+  await expect(dialog.getByLabel('File for a new version')).toHaveCount(0);
 });
 
 test('says "looking only" on a phone without running off the screen', async ({ person }) => {

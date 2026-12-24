@@ -46,6 +46,7 @@ describe('someone who may only look', () => {
       { kind: 'presence', data },
       control({ t: 'rtc', signal }),
       control({ t: 'frame-shown' }),
+      control({ t: 'asset-wanted', hash: 'ab'.repeat(32) }),
     ];
     const refused: Message[] = [
       { kind: 'sync-update', data },
