@@ -8,7 +8,7 @@
   import Icon from './Icon.svelte';
   import ShareDialog from './ShareDialog.svelte';
 
-  const { onLeave }: { onLeave: () => void } = $props();
+  const { onLeave, onSearch }: { onLeave: () => void; onSearch: () => void } = $props();
   const workspace = getWorkspace();
   const { links, people, screens, voice } = workspace;
 
@@ -81,6 +81,15 @@
       if (event.key === 'Enter') event.currentTarget.blur();
     }}
   />
+  <button
+    class="icon-button"
+    aria-label="Search this board"
+    aria-keyshortcuts="Control+K"
+    title="Search this board (Ctrl+K)"
+    onclick={onSearch}
+  >
+    <Icon name="find" />
+  </button>
   <button
     class="icon-button"
     aria-label="Files on this board"

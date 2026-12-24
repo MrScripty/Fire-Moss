@@ -32,6 +32,9 @@ import { loadSettings } from './net/settings';
 import { Pumas } from './pumas/pumas.svelte';
 import { canSave, fileName, filesFor, saveFiles } from './save';
 import { Screens } from './screen/screens.svelte';
+import { boardSource } from './search/board-source';
+import { commentSource } from './search/comment-source';
+import { Search } from './search/search';
 import { rememberBoard, type Profile } from './storage';
 import { Voice } from './voice/voice.svelte';
 
@@ -70,6 +73,8 @@ export class Workspace {
   route = $state<Route>('straight');
   /** Applied to the next area. */
   areaTone = $state<Tone>('moss');
+  /** The spreadsheet cell that a search led to. */
+  foundCell = $state.raw<{ item: string; ref: string } | null>(null);
   /** The area that the dragged items would lie in if they were released now. */
   landing = $state<string | null>(null);
   /** What the dragged items would join if they were released now. */
@@ -80,6 +85,8 @@ export class Workspace {
   writing = $state<string | null>(null);
   readonly pumas = new Pumas();
   readonly comments: Comments;
+  /** What can be found on this board. Features add what is theirs. */
+  readonly search = new Search();
   /** The item whose content, rather than the item itself, takes input. */
   active = $state<string | null>(null);
   online = $state(false);
@@ -126,6 +133,8 @@ export class Workspace {
     this.comments = new Comments(this);
     this.#stop.push(() => this.comments.destroy());
     this.#remember();
+    this.search.register(boardSource(this));
+    this.search.register(commentSource(this.comments));
   }
 
   static async open(invite: string, profile: Profile, restore?: Backup): Promise<Workspace> {
@@ -275,6 +284,7 @@ export class Workspace {
 
   select(ids: Iterable<string>): void {
     this.selection.clear();
+    this.foundCell = null;
     for (const id of ids) this.selection.add(id);
     this.people.set('selection', [...this.selection]);
     if (this.active && !this.selection.has(this.active)) this.activate(null);
@@ -396,15 +406,20 @@ export class Workspace {
     this.people.set('user', makeUser(profile.name, profile.color));
   }
 
-  /** Selects an item and brings it into view. Files in a gallery are turned to. */
+  /** Selects an item and brings it into view. */
   find(id: string): void {
+    const shown = this.pick(id);
+    if (shown) this.reveal(shown);
+  }
+
+  /** Selects an item, or the gallery that a file is in, which is turned to it. */
+  pick(id: string): Item | null {
     const item = this.board.get(id);
     const gallery = item && 'gallery' in item ? item.gallery : null;
     if (gallery && this.items.has(gallery)) this.board.turnTo(gallery, id);
     const shown = this.items.get(id) ?? this.items.get(gallery ?? '');
-    if (!shown) return;
-    this.select([shown.id]);
-    this.reveal(shown);
+    if (shown) this.select([shown.id]);
+    return shown ?? null;
   }
 
   reveal(rect: Rect): void {
