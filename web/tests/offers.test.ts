@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { decodePresence } from '../src/lib/board/presence.svelte';
+import { Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness';
+import * as Y from 'yjs';
+import { decodePresence, makeUser, People } from '../src/lib/board/presence.svelte';
 import { decodeMessage, encodeMessage, maySend } from '../src/lib/net/protocol';
 import { Asker } from '../src/lib/offers/asker';
 import { choicesFor, pick } from '../src/lib/offers/choices';
@@ -512,6 +514,36 @@ describe('what presence says about offers', () => {
     };
     expect(decodePresence({ ...state, offering: many })?.offering).toHaveLength(MAX_OFFERED);
     expect(decodePresence({ ...state, offering: 7 })).not.toHaveProperty('offering');
+  });
+
+  it('counts only from people who can edit, and never from a keeper', () => {
+    const network = new Network();
+    const view = { x: 0, y: 0, zoom: 1 };
+    const user = makeUser('Ana', '#112233');
+    const nothing = { pointer: null, editing: null, cell: null, screen: null, voice: null };
+    const ana = new People(new Y.Doc(), network.join('ana'), {
+      ...{ user, view, selection: [], presenting: null, following: null },
+      ...nothing,
+    });
+    const offering = [{ name: 'writer', does: ['text'] }];
+    const says = (id: string, canEdit: boolean, state: object) => {
+      const member = network.join(id, canEdit);
+      network.connect('ana', id);
+      const awareness = new Awareness(new Y.Doc());
+      awareness.setLocalState({ user, view, offering, ...state });
+      const data = encodeAwarenessUpdate(awareness, [awareness.clientID]);
+      member.send({ kind: 'presence', data }, 'ana');
+      awareness.destroy();
+    };
+    says('ben', true, {});
+    says('vera', false, {});
+    says('attic', true, { keeper: { name: 'the attic', missing: 0 } });
+    // The same place is asked whose requests to take.
+    expect([...ana.others.keys()]).toEqual(['ben', 'vera']);
+    expect(ana.others.get('ben')?.offering).toEqual(offering);
+    expect(ana.others.get('vera')?.offering).toEqual([]);
+    expect([...ana.keepers.keys()]).toEqual(['attic']);
+    ana.destroy();
   });
 
   it('does not say where files are', () => {
