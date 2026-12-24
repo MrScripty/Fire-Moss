@@ -73,10 +73,12 @@
     <Icon name="home" />
   </button>
   {#if !workspace.canEdit}
-    <span class="title fixed">{workspace.title || 'Untitled board'}</span>
-    <span class="looking" title="Your link lets you look at this board, not change it">
-      <Icon name="eye" size={16} /> Looking only
-    </span>
+    <div class="names">
+      <span class="title fixed">{workspace.title || 'Untitled board'}</span>
+      <span class="looking" title="Your link lets you look at this board, not change it">
+        <Icon name="eye" size={16} /> Looking only
+      </span>
+    </div>
   {:else}
     <input
       class="title"
@@ -236,6 +238,11 @@
     background: var(--hover);
   }
 
+  .names {
+    display: flex;
+    align-items: center;
+  }
+
   .fixed {
     width: auto;
     max-width: 190px;
@@ -357,6 +364,28 @@
     }
     .following {
       top: 128px;
+    }
+    /* Under each other, because there is no room beside each other. */
+    .left > .names {
+      flex-direction: column;
+      align-items: flex-start;
+      flex: 0 1 120px;
+      min-width: 0;
+      padding: 0 5px;
+    }
+    .fixed {
+      max-width: 100%;
+      height: 19px;
+      padding: 0;
+      font-size: 14px;
+      line-height: 19px;
+    }
+    .looking {
+      height: 17px;
+      margin: 0;
+      padding: 0;
+      background: none;
+      font-size: 12.5px;
     }
   }
 </style>
