@@ -106,6 +106,8 @@ test('areas are listed to get around with, and files and the name are found', as
   await ana.page.keyboard.press('Enter');
   const pdf = (name: string) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from(name) });
   await ana.addFiles([pdf('wiring v2.pdf'), pdf('other.pdf')]);
+  // They are selected once they are all there, which must not undo what is chosen next.
+  await expect(item(ana, 'File other.pdf')).toBeVisible();
   await ana.page.keyboard.press('Escape');
 
   await ana.page.getByRole('button', { name: 'Search this board' }).click();
