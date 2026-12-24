@@ -180,6 +180,7 @@ impl RoomNode {
             bootstrap: invite.peers,
             relay,
             lookup_service,
+            store: None,
         })
         .await
         .map_err(js_error)?;

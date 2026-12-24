@@ -15,7 +15,11 @@ use iroh::{
 };
 use iroh_blobs::{
     ALPN as BLOBS_ALPN, BlobsProtocol, Hash,
-    api::downloader::{DownloadProgressItem, Downloader},
+    api::{
+        Store,
+        downloader::{DownloadProgressItem, Downloader},
+    },
+    get::request::get_verified_size,
     store::mem::MemStore,
 };
 use n0_future::{
@@ -39,6 +43,8 @@ const EVENT_QUEUE: usize = 4096;
 const COMMAND_QUEUE: usize = 4096;
 /// Give up on an asset when no bytes arrive for this long.
 const ASSET_STALL: Duration = Duration::from_secs(30);
+/// Give up on asking one member how large an asset is.
+const SIZE_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[derive(Clone, Debug)]
 pub enum RelayChoice {
@@ -61,6 +67,9 @@ pub struct NodeConfig {
     pub relay: RelayChoice,
     /// pkarr service used to look up endpoints and find room members.
     pub lookup_service: Option<Url>,
+    /// Where assets are kept, or `None` to keep them in memory. The node shuts
+    /// the store down with itself.
+    pub store: Option<Store>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -144,7 +153,7 @@ pub enum AssetError {
 pub struct Node {
     router: Router,
     membership: watch::Receiver<Membership>,
-    blobs: MemStore,
+    blobs: Store,
     downloader: Downloader,
     commands: mpsc::Sender<Command>,
     events: tokio::sync::Mutex<mpsc::Receiver<NodeEvent>>,
@@ -189,7 +198,9 @@ impl Node {
             watch::channel(Membership::new(config.room, config.memory));
         let (addrs_tx, addrs) = watch::channel(Vec::new());
 
-        let blobs = MemStore::new();
+        let blobs = config
+            .store
+            .unwrap_or_else(|| MemStore::new().as_ref().clone());
         let downloader = Downloader::new(&blobs, &endpoint);
         let router = Router::builder(endpoint.clone())
             .accept(
@@ -280,11 +291,12 @@ impl Node {
     pub fn invite(&self, role: Role) -> Option<Invite> {
         let key = self.membership.borrow().key.lowered(role)?;
         let peers = self.addrs.borrow().clone();
-        Some(match self.role() {
-            Role::Editor => Invite::new(key, [self.addr()].into_iter().chain(peers)),
+        let addrs: Vec<EndpointAddr> = match self.role() {
+            Role::Editor => [self.addr()].into_iter().chain(peers).collect(),
             // A newcomer gets nothing from us, so others come first.
-            Role::Viewer => Invite::new(key, peers.into_iter().chain([self.addr()])),
-        })
+            Role::Viewer => peers.into_iter().chain([self.addr()]).collect(),
+        };
+        Some(Invite::new(key, addrs.into_iter().map(without_ip_addresses)))
     }
 
     /// Everyone who proved membership under the current link, or was named when
@@ -313,6 +325,11 @@ impl Node {
             return Err(ReplaceError::NotAnEditor);
         }
         Ok(self.command(Command::ReplaceLink { stay })?)
+    }
+
+    /// Where the connected members can be reached.
+    pub fn peer_addrs(&self) -> Vec<EndpointAddr> {
+        self.addrs.borrow().clone()
     }
 
     /// Next event, or `None` once the node has shut down.
@@ -372,50 +389,83 @@ impl Node {
         Ok(tag.hash)
     }
 
+    /// Tries to reach members again whose connection was given up.
+    pub fn introduce(&self, addrs: Vec<EndpointAddr>) -> Result<(), SendError> {
+        self.command(Command::Learned(addrs))
+    }
+
+    /// How large an asset is, according to a connected member that has it. The
+    /// answer is verified against `hash`, so it can be relied on before
+    /// making room for the asset.
+    pub async fn asset_size(&self, hash: Hash) -> Result<u64, AssetError> {
+        let members: Vec<EndpointId> = self.members.borrow().keys().copied().collect();
+        for member in members {
+            let ask = async {
+                let endpoint = self.router.endpoint();
+                let conn = endpoint.connect(member, BLOBS_ALPN).await.ok()?;
+                get_verified_size(&conn, &hash).await.ok()
+            };
+            if let Ok(Some((size, _))) = timeout(SIZE_TIMEOUT, ask).await {
+                return Ok(size);
+            }
+        }
+        Err(AssetError::Unavailable)
+    }
+
     /// Fetches an asset from any connected member over iroh. The content is
     /// verified against `hash` as it arrives.
     pub async fn fetch_asset(
         &self,
         hash: Hash,
         max_size: u64,
-        mut on_progress: impl FnMut(u64),
+        on_progress: impl FnMut(u64),
     ) -> Result<Bytes, AssetError> {
-        let store_error = |err: String| AssetError::Store(err);
-        let has = self.blobs.has(hash).await;
-        if !has.map_err(|err| store_error(format!("{err:#}")))? {
-            let providers: Vec<EndpointId> = self.members.borrow().keys().copied().collect();
-            if providers.is_empty() {
-                return Err(AssetError::Unavailable);
-            }
-            let mut progress = self
-                .downloader
-                .download(hash, providers)
-                .stream()
-                .await
-                .map_err(|err| store_error(format!("{err:#}")))?;
-            loop {
-                match timeout(ASSET_STALL, progress.next()).await {
-                    Err(_) => return Err(AssetError::Unavailable),
-                    Ok(None) => break,
-                    Ok(Some(DownloadProgressItem::Progress(bytes))) => {
-                        if bytes > max_size {
-                            return Err(AssetError::TooLarge(max_size));
-                        }
-                        on_progress(bytes);
-                    }
-                    Ok(Some(
-                        DownloadProgressItem::Error(_) | DownloadProgressItem::DownloadError,
-                    )) => {
-                        return Err(AssetError::Unavailable);
-                    }
-                    Ok(Some(_)) => {}
-                }
-            }
-        }
+        self.store_asset(hash, max_size, on_progress).await?;
         self.blobs
             .get_bytes(hash)
             .await
             .map_err(|_| AssetError::Unavailable)
+    }
+
+    /// Like [`Self::fetch_asset`], but leaves the content in the store instead
+    /// of loading it into memory.
+    pub async fn store_asset(
+        &self,
+        hash: Hash,
+        max_size: u64,
+        mut on_progress: impl FnMut(u64),
+    ) -> Result<(), AssetError> {
+        let store_error = |err: String| AssetError::Store(err);
+        let has = self.blobs.has(hash).await;
+        if has.map_err(|err| store_error(format!("{err:#}")))? {
+            return Ok(());
+        }
+        let providers: Vec<EndpointId> = self.members.borrow().keys().copied().collect();
+        if providers.is_empty() {
+            return Err(AssetError::Unavailable);
+        }
+        let mut progress = self
+            .downloader
+            .download(hash, providers)
+            .stream()
+            .await
+            .map_err(|err| store_error(format!("{err:#}")))?;
+        loop {
+            match timeout(ASSET_STALL, progress.next()).await {
+                Err(_) => return Err(AssetError::Unavailable),
+                Ok(None) => return Ok(()),
+                Ok(Some(DownloadProgressItem::Progress(bytes))) => {
+                    if bytes > max_size {
+                        return Err(AssetError::TooLarge(max_size));
+                    }
+                    on_progress(bytes);
+                }
+                Ok(Some(DownloadProgressItem::Error(_) | DownloadProgressItem::DownloadError)) => {
+                    return Err(AssetError::Unavailable);
+                }
+                Ok(Some(_)) => {}
+            }
+        }
     }
 
     /// Says goodbye to everyone and releases all resources.
@@ -428,6 +478,15 @@ impl Node {
         }
         lock(&self.tasks).clear();
     }
+}
+
+/// Links are passed around, and need not tell where someone lives. A relay is
+/// enough to be reached through; without one the addresses have to stay.
+fn without_ip_addresses(mut addr: EndpointAddr) -> EndpointAddr {
+    if addr.relay_urls().next().is_some() {
+        addr.addrs.retain(|addr| addr.is_relay());
+    }
+    addr
 }
 
 /// The guarded values are always left consistent, so poisoning is harmless.
@@ -466,4 +525,21 @@ fn pkarr_client(endpoint: &Endpoint, url: Url) -> Result<PkarrRelayClient, Spawn
         endpoint.tls_config().clone(),
         resolver.clone(),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invites_do_not_tell_ip_addresses_unless_they_have_to() {
+        let id = SecretKey::generate().public();
+        let direct = EndpointAddr::new(id).with_ip_addr(([192, 0, 2, 1], 4433).into());
+        assert_eq!(without_ip_addresses(direct.clone()), direct);
+        let relay: RelayUrl = "https://relay.example/".parse().expect("valid url");
+        assert_eq!(
+            without_ip_addresses(direct.with_relay_url(relay.clone())),
+            EndpointAddr::new(id).with_relay_url(relay)
+        );
+    }
 }
