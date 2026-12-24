@@ -35,6 +35,8 @@ const MAX_PEERS: usize = 32;
 const MAX_KNOWN_PEERS: usize = 256;
 const MAX_PENDING_HANDSHAKES: usize = 32;
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(20);
+/// How long to wait for a relay before introducing ourselves without one.
+const RELAY_WAIT: Duration = Duration::from_secs(5);
 const PEER_QUEUE: usize = 4096;
 
 /// Waits before each dial attempt. Roughly two minutes in total; a peer that
@@ -123,6 +125,8 @@ impl Peer {
 
 pub(crate) struct Mesh {
     pub endpoint: Endpoint,
+    /// Whether we are to be reached through a relay.
+    pub relayed: bool,
     /// Only the mesh changes this.
     pub membership: watch::Sender<Membership>,
     pub session: [u8; 16],
@@ -358,6 +362,7 @@ impl Actor {
         }
         let endpoint = self.mesh.endpoint.clone();
         let membership = self.mesh.membership.subscribe();
+        let relayed = self.mesh.relayed;
         let session = self.mesh.session;
         let loopback = self.mesh.loopback.clone();
         self.dialed += 1;
@@ -368,6 +373,12 @@ impl Actor {
                 // Jitter keeps two peers from redialling in lockstep.
                 let jitter = rand::random_range(0..400);
                 sleep(Duration::from_millis(wait * 1000 + jitter)).await;
+                // The peer passes on the address that we introduce ourselves
+                // with. Its relay can be quicker than ours, and an address
+                // without a relay leads nobody to a browser.
+                if relayed && endpoint.addr().relay_urls().next().is_none() {
+                    let _ = timeout(RELAY_WAIT, endpoint.online()).await;
+                }
                 // The room may get a new secret between attempts.
                 let key: RoomKey = membership.borrow().key.clone();
                 let attempt = async {

@@ -159,6 +159,7 @@ pub struct Node {
 impl Node {
     pub async fn spawn(config: NodeConfig) -> Result<Self, SpawnError> {
         let lookup = MemoryLookup::new();
+        let relayed = !matches!(config.relay, RelayChoice::Disabled);
         let relay_mode = match config.relay {
             RelayChoice::Public => RelayMode::Default,
             RelayChoice::Custom(url) => RelayMode::custom([url]),
@@ -213,6 +214,7 @@ impl Node {
         let mut tasks = Vec::new();
         let mesh = Mesh {
             endpoint: endpoint.clone(),
+            relayed,
             membership: membership_tx,
             session,
             lookup,
