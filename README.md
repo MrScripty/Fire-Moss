@@ -21,6 +21,7 @@ On a board you can:
 - work in a light or a dark theme, on a plain, patterned or slowly moving background
 - generate text, pictures and speech with [Pumas Library](#generating-with-pumas-library) on your own computer
 - see everyone's cursor and selection, and follow someone around
+- present a board area by area in full screen, with everyone who follows seeing the same
 
 The app is served at <https://mrscripty.github.io/Fire-Moss/>.
 
@@ -57,6 +58,10 @@ key.
   middle in an area moves along when you drag the area by its title or edge. Inside it, everything works
   as on the open board. Deleting an area keeps what is in it; **Delete with contents** does not. Titles
   keep their size when you zoom out. **Copy link** makes an invite that opens the board at that area.
+- **Presenting:** the button beside the board's name lists the areas. Put them in order and start. The
+  arrow keys, space, a click or a swipe go on and back, dragging and scrolling look closer, L shows a red
+  dot to point with, and Escape ends it. People who are here are asked to follow. They see all of each
+  area whatever the size of their window, and step out by moving the board themselves.
 - **Search:** press Ctrl+K or Ctrl+F. The arrow keys move the board from one result to the next, Enter
   stays there and Escape goes back to where you were. Before you type, it lists the areas. Pressing Ctrl+F
   twice opens the browser's own search, which only sees what is on screen.

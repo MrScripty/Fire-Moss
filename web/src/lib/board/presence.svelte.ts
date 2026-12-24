@@ -15,6 +15,7 @@ import {
 } from 'y-protocols/awareness';
 import type * as Y from 'yjs';
 import { finite, hexColor, isRecord, text } from '../decode';
+import type { Rect } from '../canvas/geometry';
 import type { Channel } from './sync';
 
 export interface User {
@@ -28,6 +29,18 @@ export interface View {
   x: number;
   y: number;
   zoom: number;
+}
+
+/** What someone is presenting. */
+export interface Presenting {
+  /** The area on show. */
+  area: string;
+  /** The part of the board on show instead, while the presenter looks closer or around. */
+  closeUp: Rect | null;
+  /** Whether everyone is invited to follow. */
+  inviting: boolean;
+  /** Whether the pointer is shown as a dot. */
+  laser: boolean;
 }
 
 export interface Presence {
@@ -44,6 +57,9 @@ export interface Presence {
   screen: string | null;
   /** null when not in the voice chat. */
   voice: { muted: boolean } | null;
+  presenting: Presenting | null;
+  /** The peer whose view this person mirrors. */
+  following: string | null;
 }
 
 const MAX_NAME = 40;
@@ -93,7 +109,22 @@ export function decodePresence(state: unknown): Presence | null {
     cell: text(state.cell, 8),
     screen: text(state.screen, 64),
     voice: isRecord(state.voice) ? { muted: state.voice.muted === true } : null,
+    presenting: decodePresenting(state.presenting),
+    following: text(state.following, 128),
   };
+}
+
+function decodePresenting(value: unknown): Presenting | null {
+  if (!isRecord(value)) return null;
+  const area = text(value.area, 64);
+  if (!area) return null;
+  let closeUp: Rect | null = null;
+  if (isRecord(value.closeUp)) {
+    const [x, y] = [finite(value.closeUp.x), finite(value.closeUp.y)];
+    const [w, h] = [finite(value.closeUp.w, 1, 1e6), finite(value.closeUp.h, 1, 1e6)];
+    if (x !== null && y !== null && w !== null && h !== null) closeUp = { x, y, w, h };
+  }
+  return { area, closeUp, inviting: value.inviting === true, laser: value.laser === true };
 }
 
 interface Claim {

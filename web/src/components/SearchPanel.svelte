@@ -134,7 +134,7 @@
     if (!command || event.altKey || event.shiftKey) return;
     const key = event.key.toLowerCase();
     if (key !== 'k' && key !== 'f') return;
-    if (document.querySelector('dialog[open]')) return;
+    if (workspace.presenting.active || document.querySelector('dialog[open]')) return;
     if (key === 'f' && input && document.activeElement === input) return;
     event.preventDefault();
     event.stopPropagation();

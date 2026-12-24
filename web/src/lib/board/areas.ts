@@ -66,6 +66,22 @@ export function inOrder(areas: AreaItem[]): AreaItem[] {
 }
 
 /**
+ * What to change to move an area to another place in the order. Usually that is
+ * only the area itself, so that people can rearrange different ones at once.
+ */
+export function reorder(ordered: AreaItem[], from: number, to: number): [string, number][] {
+  const moved = ordered[from];
+  if (!moved || from === to || !ordered[to]) return [];
+  const others = ordered.filter((area) => area !== moved);
+  const [before, after] = [others[to - 1]?.order, others[to]?.order];
+  const order =
+    before === undefined ? after! - 1 : after === undefined ? before + 1 : (before + after) / 2;
+  if (order !== before && order !== after) return [[moved.id, order]];
+  // No number fits between the two.
+  return others.toSpliced(to, 0, moved).map(({ id }, index) => [id, index + 1]);
+}
+
+/**
  * The order to draw in. Areas are behind everything else, the largest first.
  * One that marks part of something larger, like a floor plan, is drawn on it.
  */

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { getWorkspace } from '../lib/context';
   import {
     addNote,
@@ -23,6 +23,10 @@
   import { isBox, isLine } from '../lib/board/items';
   import { Move } from '../lib/board/move';
   import { dropChoice, type DropChoice } from '../lib/versions/drop';
+  import type { Presenting } from '../lib/board/presence.svelte';
+  import { fly } from '../lib/canvas/flight';
+  import { betweenPanels, PRESENTED_ZOOM } from '../lib/presenting/fit';
+  import { presentGesture } from '../lib/presenting/gesture';
   import { overlaps, strokePath, type Corner } from '../lib/canvas/geometry';
   import { commentGesture } from '../lib/comments/gesture';
   import { inkColor } from './ink';
@@ -87,9 +91,21 @@
 
   // Follow someone, or tell others where we are looking.
   $effect(() => {
-    const target = workspace.following && people.others.get(workspace.following);
-    if (target) camera.centerOn(target.view, target.view.zoom);
+    const target = workspace.following ? people.others.get(workspace.following) : undefined;
+    if (target?.presenting) followPresenter(target.presenting);
+    else if (target) camera.centerOn(target.view, target.view.zoom);
   });
+  /** Shows what is presented as large as this window allows, between the toolbars. */
+  function followPresenter({ area, closeUp }: Presenting) {
+    const rect = closeUp ?? items.get(area);
+    if (!rect) return;
+    const view = camera.viewOf(
+      rect,
+      betweenPanels(camera, workspace.comments.besides),
+      PRESENTED_ZOOM,
+    );
+    untrack(() => fly(camera, view));
+  }
   $effect(() => {
     people.set('view', { ...camera.center, zoom: camera.zoom });
   });
@@ -140,6 +156,9 @@
       return panGesture(workspace, pointer);
     }
     if (event.button !== 0) return null;
+    if (workspace.presenting.active) {
+      return presentGesture(workspace, pointer, event.pointerType === 'touch');
+    }
 
     const { tool } = workspace;
     if (tool !== 'select') workspace.select([]);
@@ -325,7 +344,7 @@
   }
 
   function onpaste(event: ClipboardEvent) {
-    if (isElsewhere(event.target)) return;
+    if (isElsewhere(event.target) || workspace.presenting.active) return;
     // Linux pastes the selected text when the middle button is released.
     if (performance.now() - middleClicked < MIDDLE_PASTE_MS) return;
     const { x, y } = people.awareness.getLocalState()?.pointer ?? camera.center;
@@ -553,7 +572,9 @@
 
   <AreaTitles />
   <SelectionFrame target={draft?.kind === 'shape' ? draft.target : null} />
-  <CommentLayer />
+  {#if !workspace.presenting.active}
+    <CommentLayer />
+  {/if}
   <Cursors />
   {#if choice}<DropHalves {choice} />{/if}
 
