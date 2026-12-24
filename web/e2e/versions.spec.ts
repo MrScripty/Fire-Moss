@@ -325,3 +325,19 @@ test('a comment on an earlier version leads back to it', async ({ person }) => {
   await versions.getByRole('button', { name: 'Close' }).click();
   await expect(bubble.getByText('Too dark')).toBeVisible();
 });
+
+test('an earlier version is found by the name it had', async ({ person }) => {
+  const ana = await person('Ana');
+  await ana.startBoard();
+  await ana.addFiles(picture('draft.png'));
+  await addVersion(ana, 'Picture draft.png', picture('final.png', 600, 400));
+  await expect.poll(() => shownSize(ana, 'final.png')).toBe(600);
+  await ana.page.keyboard.press('Control+k');
+  await ana.page.keyboard.type('draft');
+  await expect(ana.page.getByRole('option')).toContainText('Version 1 of final.png');
+  await ana.page.keyboard.press('Enter');
+  const versions = ana.page.getByRole('dialog', { name: 'Versions of final.png' });
+  await expect
+    .poll(() => versions.getByRole('img').evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBe(300);
+});

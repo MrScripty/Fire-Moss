@@ -43,6 +43,7 @@ import { Screens } from './screen/screens.svelte';
 import { boardSource } from './search/board-source';
 import { commentSource } from './search/comment-source';
 import { Search } from './search/search';
+import { versionSource } from './search/version-source';
 import { rememberBoard, type Profile } from './storage';
 import { Voice } from './voice/voice.svelte';
 
@@ -150,6 +151,7 @@ export class Workspace {
     this.#remember();
     this.search.register(boardSource(this));
     this.search.register(commentSource(this.comments));
+    this.search.register(versionSource(this));
   }
 
   static async open(invite: string, profile: Profile, restore?: Backup): Promise<Workspace> {
