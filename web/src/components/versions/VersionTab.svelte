@@ -1,30 +1,34 @@
 <script lang="ts">
   import type { FileLike } from '../../lib/board/items';
-  import { getWorkspace } from '../../lib/context';
+  import { getSurroundings } from '../../lib/context';
   import Icon from '../Icon.svelte';
 
   /** Says that a file has versions, and opens them. In a gallery it is a plain button. */
   const { item, inline = false }: { item: FileLike; inline?: boolean } = $props();
-  const workspace = getWorkspace();
+  const { showVersions } = getSurroundings();
   const count = $derived(item.versions.length);
   const about = $derived(
     count > 1 ? `Version ${count} of ${item.name}. Show all versions` : `Versions of ${item.name}`,
   );
 </script>
 
-<button
-  class={inline ? 'icon-button inline' : 'tab'}
-  data-interactive
-  aria-label={about}
-  title={count > 1 ? 'Show all versions' : 'Versions'}
-  onclick={() => (workspace.versionsOf = item.id)}
->
-  {#if inline && count === 1}
-    <Icon name="versions" size={18} />
-  {:else}
-    {inline ? `v${count}` : `Version ${count}`}
-  {/if}
-</button>
+{#if showVersions}
+  <button
+    class={inline ? 'icon-button inline' : 'tab'}
+    data-interactive
+    aria-label={about}
+    title={count > 1 ? 'Show all versions' : 'Versions'}
+    onclick={() => showVersions(item.id)}
+  >
+    {#if inline && count === 1}
+      <Icon name="versions" size={18} />
+    {:else}
+      {inline ? `v${count}` : `Version ${count}`}
+    {/if}
+  </button>
+{:else if count > 1}
+  <span class={inline ? 'inline' : 'tab'}>{inline ? `v${count}` : `Version ${count}`}</span>
+{/if}
 
 <style>
   /* Sticks out behind the card, like the next sheet in a stack. */
@@ -44,11 +48,13 @@
     color: var(--text-soft);
   }
 
-  .tab:hover {
+  button.tab:hover {
     color: var(--accent);
   }
 
   .inline {
+    display: grid;
+    place-items: center;
     width: 30px;
     height: 30px;
     flex: none;
@@ -57,7 +63,7 @@
     color: var(--text-soft);
   }
 
-  .inline:hover {
+  button.inline:hover {
     color: var(--text);
   }
 </style>

@@ -1,13 +1,13 @@
 <script lang="ts">
   import { overlaps, type Rect } from '../lib/canvas/geometry';
   import { MAX_AREA_TITLE, type AreaItem } from '../lib/board/items';
-  import { getWorkspace } from '../lib/context';
+  import { getSurroundings } from '../lib/context';
 
   /**
    * The titles of areas, as tabs on their top left corners. They keep their
    * size on the screen, so that a board seen from far away reads like a map.
    */
-  const workspace = getWorkspace();
+  const workspace = getSurroundings();
   const { camera, selection } = workspace;
 
   const HEIGHT = 28;

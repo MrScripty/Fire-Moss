@@ -79,7 +79,11 @@ export class Board {
   #items: Y.Map<Y.Map<unknown>>;
   #meta: Y.Map<unknown>;
 
-  constructor(doc = new Y.Doc()) {
+  /** A frozen board can be looked at and played, but what is on it stays as it is. */
+  constructor(
+    doc = new Y.Doc(),
+    readonly frozen = false,
+  ) {
     this.doc = doc;
     this.#items = doc.getMap('items');
     this.#meta = doc.getMap('meta');
@@ -232,6 +236,17 @@ export class Board {
       this.#release(gone);
       for (const id of gone) this.#items.delete(id);
     });
+  }
+
+  /** Deletes some items and rewrites others, as one step that undo takes back. */
+  replace(gone: ReadonlySet<string>, rewrite: (items: Y.Map<Y.Map<unknown>>) => void): void {
+    this.checkpoint();
+    this.#edit(() => {
+      this.#release(gone);
+      for (const id of gone) this.#items.delete(id);
+      rewrite(this.#items);
+    });
+    this.checkpoint();
   }
 
   /** Leaves lines where they are when an item they hold on to goes away. */
@@ -547,6 +562,7 @@ export class Board {
   }
 
   #edit(change: () => void): void {
+    if (this.frozen) return;
     this.doc.transact(change, LOCAL);
   }
 

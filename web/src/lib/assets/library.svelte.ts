@@ -88,7 +88,12 @@ export class AssetLibrary {
 
   /** For a backup: like `load`, without keeping what is on this computer in memory. */
   async saved(hash: string, name: string): Promise<Blob> {
-    return (await this.#db.get(hash)) ?? this.load(hash, name);
+    return (await this.here(hash)) ?? this.load(hash, name);
+  }
+
+  /** A file that is saved in this browser. */
+  here(hash: string): Promise<Blob | null> {
+    return this.#db.get(hash);
   }
 
   /** Starts loading an asset unless that already happened. */
@@ -128,24 +133,33 @@ export class AssetLibrary {
     }
     if (this.#session.peers.size === 0) return null;
 
-    const onProgress = (received: number) => {
+    const data = await this.fetch(hash, MAX_ASSET_BYTES, (received) => {
       if (!this.#closed) this.states.set(hash, { status: 'loading', received });
-    };
-    let data = await this.#links.request(hash, MAX_ASSET_BYTES, onProgress);
-    if (data && hashAsset(data) === hash) {
-      await this.#session.addAsset(data);
-    } else {
-      // iroh verifies the content itself.
-      const fetch = () => this.#session.fetchAsset(hash, MAX_ASSET_BYTES, onProgress);
-      data = await fetch().catch(async () => {
-        this.#session.sendControl({ t: 'asset-wanted', hash });
-        await new Promise((resolve) => setTimeout(resolve, PREPARE_MS));
-        return fetch();
-      });
-    }
+    });
     const blob = new Blob([data as Uint8Array<ArrayBuffer>]);
     await this.#db.put(hash, blob);
     return blob;
+  }
+
+  /** Gets a file from the others without saving it here. Rejects when nobody has it. */
+  async fetch(
+    hash: string,
+    maxBytes: number,
+    onProgress: (received: number) => void = () => {},
+  ): Promise<Uint8Array> {
+    if (this.#session.peers.size === 0) throw new Error('Nobody else is here');
+    const data = await this.#links.request(hash, maxBytes, onProgress);
+    if (data && hashAsset(data) === hash) {
+      await this.#session.addAsset(data);
+      return data;
+    }
+    // iroh verifies the content itself.
+    const fetch = () => this.#session.fetchAsset(hash, maxBytes, onProgress);
+    return fetch().catch(async () => {
+      this.#session.sendControl({ t: 'asset-wanted', hash });
+      await new Promise((resolve) => setTimeout(resolve, PREPARE_MS));
+      return fetch();
+    });
   }
 
   /** Someone online may still be downloading the file we want. */

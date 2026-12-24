@@ -2,15 +2,15 @@
   import { onDestroy } from 'svelte';
   import Icon from '../components/Icon.svelte';
   import { playbackPosition, type MediaItem } from '../lib/board/items';
-  import { getWorkspace } from '../lib/context';
+  import { getSurroundings } from '../lib/context';
   import { formatTime } from '../lib/format';
   import AssetGate from './AssetGate.svelte';
   import SaveButton from './SaveButton.svelte';
 
   /** Playing, pausing and seeking happen for everyone on the board at once. */
   const { item }: { item: MediaItem } = $props();
-  const workspace = getWorkspace();
-  const { assets, board, canEdit, comments } = workspace;
+  const workspace = getSurroundings();
+  const { assets, board, canOperate, comments } = workspace;
   /** Correcting less than this while playing would be heard as a stutter. */
   const MAX_DRIFT_S = 0.4;
   const MAX_PAUSED_DRIFT_S = 0.05;
@@ -60,8 +60,6 @@
 
   // Compared by value: other edits to the item must not disturb playback.
   const shared = $derived(JSON.stringify(item.playback));
-  /** So that the board is not heard through versions that are being compared. */
-  const muted = $derived(workspace.versionsOf !== null);
   const playing = $derived(alone ? alone.playing : item.playback.playing && !ended);
 
   $effect(() => {
@@ -202,11 +200,11 @@
           src={assets.url(item.asset, item.mime)}
           preload="auto"
           playsinline
+          muted={workspace.quiet}
           onloadedmetadata={({ currentTarget }) => {
             const { videoWidth: w, videoHeight: h } = currentTarget as HTMLVideoElement;
             aspect = h > 0 ? w / h : 0;
           }}
-          {muted}
           {...events}
         ></video>
       {:else}
@@ -215,7 +213,7 @@
           bind:this={media}
           src={assets.url(item.asset, item.mime)}
           preload="auto"
-          {muted}
+          muted={workspace.quiet}
           {...events}
         ></audio>
       {/if}
@@ -223,7 +221,7 @@
         <!-- Someone who may only look has nothing to press, unless their own
              browser waits for a click before it plays any sound, or they look at a
              comment, which nobody else notices. -->
-        {#if canEdit || blocked || alone}
+        {#if canOperate || blocked || alone}
           <button
             class="play"
             onclick={toggle}
@@ -232,7 +230,7 @@
             <Icon name={playing && !blocked ? 'pause' : 'play'} size={18} />
           </button>
         {/if}
-        {#if canEdit || alone}
+        {#if canOperate || alone}
           <input
             bind:this={line}
             type="range"

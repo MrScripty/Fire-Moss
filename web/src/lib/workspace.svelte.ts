@@ -35,6 +35,8 @@ import {
 } from './canvas/geometry';
 import { Comments } from './comments/comments.svelte';
 import { moveRead } from './comments/memory';
+import type { MomentDb } from './history/db';
+import { History } from './history/history.svelte';
 import { Linked } from './linked/linked.svelte';
 import type { Format } from './markdown/format';
 import { Links } from './net/links';
@@ -113,6 +115,7 @@ export class Workspace {
   readonly pumas = new Pumas();
   readonly comments: Comments;
   readonly presenting = new Presenting(this);
+  readonly history: History;
   /** What can be found on this board. Features add what is theirs. */
   readonly search = new Search();
   readonly linked: Linked;
@@ -160,6 +163,7 @@ export class Workspace {
     readonly contacts: Contacts,
     invite: string,
     profile: Profile,
+    moments: MomentDb,
     owned: (() => void)[],
   ) {
     this.room = roomId(invite);
@@ -173,6 +177,8 @@ export class Workspace {
     this.#watchSession();
     this.comments = new Comments(this);
     this.#stop.push(() => this.comments.destroy());
+    this.history = new History(this, moments);
+    this.#stop.push(() => this.history.destroy());
     this.#remember();
     this.search.register(boardSource(this));
     this.search.register(commentSource(this.comments));
@@ -182,6 +188,11 @@ export class Workspace {
   /** The one switch for everything in the interface that changes the board. */
   get canEdit(): boolean {
     return this.session.canEdit;
+  }
+
+  /** Playing a clip or turning a page here does so for everyone. */
+  get canOperate(): boolean {
+    return this.canEdit;
   }
 
   static async open(link: string, profile: Profile, restore?: Backup): Promise<Workspace> {
@@ -248,6 +259,7 @@ export class Workspace {
       contacts,
       invite,
       profile,
+      db.moments,
       owned,
     );
     // Every subscriber is in place, so nothing can be missed from here on.
@@ -257,6 +269,11 @@ export class Workspace {
     // decline, in which case backups remain the safe option.
     void navigator.storage?.persist?.();
     return workspace;
+  }
+
+  /** The board makes no sound while someone looks at how it was, or compares versions. */
+  get quiet(): boolean {
+    return this.history.past !== null || this.versionsOf !== null;
   }
 
   #watchBoard(): void {
@@ -445,6 +462,7 @@ export class Workspace {
   /** What lies in a selected area stays, unless it is asked for as well. */
   removeSelected(contents = false): void {
     const gone = contents ? withContents(this.selection, this.items) : new Set(this.selection);
+    this.history.beforeDeleting(gone);
     for (const id of gone) if (id === this.screens.sharing) this.screens.stop();
     this.board.checkpoint();
     this.board.remove(gone);
@@ -499,6 +517,10 @@ export class Workspace {
     }
     if (added.length > 0) this.select(added);
   }
+
+  readonly showVersions = (id: string): void => {
+    this.versionsOf = id;
+  };
 
   lookAtVersion(id: string, version: string): void {
     this.versionAsked = version;
@@ -567,7 +589,9 @@ export class Workspace {
       const state = this.assets.states.get(hash);
       if (!included.has(hash) && state?.status === 'ready') assets.push({ hash, blob: state.blob });
     }
-    return { file: writeBackup(this.board.doc, assets), missing };
+    const past = await this.history.forBackup(new Set(assets.map(({ hash }) => hash)));
+    assets.push(...past.assets);
+    return { file: writeBackup(this.board.doc, assets), missing: missing + past.missing };
   }
 
   static readBackup = readBackup;
