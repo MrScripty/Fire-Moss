@@ -124,6 +124,37 @@ test('someone who may only look can read comments and not write any', async ({ p
   await expect(vera.page.getByRole('button', { name: 'Comments', exact: true })).toBeVisible();
 });
 
+test('someone who may only look finds areas, and passes on a link that only lets others look', async ({
+  person,
+}) => {
+  const [ana, vera] = [await person('Ana'), await person('Vera')];
+  await ana.startBoard();
+  await ana.page.keyboard.press('f');
+  await ana.drag([300, 250], [700, 550]);
+  await ana.page.keyboard.type('Seeds');
+  await ana.page.keyboard.press('Enter');
+  await vera.join(await ana.inviteLink('Can only look'));
+  const tab = vera.page.locator('.tab', { hasText: 'Seeds' });
+  const before = await tab.boundingBox();
+  await tab.click();
+  await vera.page.keyboard.press('Enter');
+  await expect(vera.page.getByLabel('Area title')).toHaveCount(0);
+  await expect(vera.page.getByRole('button', { name: 'Rename' })).toHaveCount(0);
+  await vera.page.keyboard.press('Control+g');
+  expect(await tab.boundingBox()).toEqual(before);
+
+  await vera.page.evaluate(() => {
+    navigator.clipboard.writeText = async (text) => void (document.body.dataset.copied = text);
+  });
+  await vera.page.getByRole('button', { name: 'Copy link' }).click();
+  await expect(vera.page.getByText('whoever has it can look at the board')).toBeVisible();
+  const copied = await vera.page.evaluate(() => document.body.dataset.copied!);
+  const walt = await person('Walt');
+  await walt.join(copied);
+  await expect(walt.page.getByText('Looking only')).toBeVisible();
+  await expect(walt.page.locator('.tab', { hasText: 'Seeds' })).toBeInViewport();
+});
+
 test('says "looking only" on a phone without running off the screen', async ({ person }) => {
   const [ana, vera] = [await person('Ana'), await person('Vera')];
   await ana.startBoard();

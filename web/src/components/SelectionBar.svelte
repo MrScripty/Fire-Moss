@@ -76,7 +76,9 @@
 
   async function copyLink(id: string) {
     try {
-      await navigator.clipboard.writeText(boardUrl(workspace.session.invite(workspace.canEdit), id));
+      await navigator.clipboard.writeText(
+        boardUrl(workspace.session.invite(workspace.canEdit), id),
+      );
       const may = workspace.canEdit ? 'edit' : 'look at';
       workspace.notify(
         `The link to this area was copied. It is also an invite: whoever has it can ${may} the board.`,
@@ -156,9 +158,25 @@
   {/if}
 {/snippet}
 
+{#snippet linkTo(id: string)}
+  <button
+    class="wide"
+    disabled={!workspace.online}
+    title={workspace.online
+      ? 'Copy a link that opens the board at this area'
+      : 'Available once you are connected'}
+    onclick={() => void copyLink(id)}
+  >
+    <Icon name="share" /> Copy link
+  </button>
+{/snippet}
+
 {#if !workspace.canEdit}
-  {#if chosen.some(canSave)}
-    <div class="panel" role="toolbar" aria-label="Selected items">{@render save()}</div>
+  {#if area || chosen.some(canSave)}
+    <div class="panel" role="toolbar" aria-label="Selected items">
+      {#if area}{@render linkTo(area.id)}{/if}
+      {@render save()}
+    </div>
   {/if}
 {:else if chosen.length > 0}
   <div class="panel" role="toolbar" aria-label="Selected items">
@@ -253,16 +271,7 @@
       <button class="wide" onclick={() => workspace.activate(area.id)}>
         <Icon name="pen" /> Rename
       </button>
-      <button
-        class="wide"
-        disabled={!workspace.online}
-        title={workspace.online
-          ? 'Copy a link that opens the board at this area'
-          : 'Available once you are connected'}
-        onclick={() => void copyLink(area.id)}
-      >
-        <Icon name="share" /> Copy link
-      </button>
+      {@render linkTo(area.id)}
     {/if}
     {#if chosen.length > 1}
       <button
