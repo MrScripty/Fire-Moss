@@ -24,8 +24,9 @@ arrive at once, both are kept and everyone sees the same one.
 **Bringing a version back adds it again as the newest.** Those after it stay.
 
 **Undo takes back one version in one step.** Noting down the version that was replaced is not part of that step,
-because someone else may have added another one after it. Yjs can leave a field empty when changes made at the
-same moment are undone; the latest version that is left then takes its place (`repair`).
+because someone else may have added another one after it. When versions added at the same moment are undone, the
+latest one that is left takes the place of the one that went (`repair`), rather than the file from before both
+(see [Content on the board](0002-content-on-the-board.md)).
 
 **Dropping a file on another one asks which is meant.** While a single file from the computer is held over a
 file of its kind, two halves appear: "New version" and "Add to gallery". Dragging items that are already on the

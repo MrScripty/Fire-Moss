@@ -30,6 +30,7 @@ import {
   type Route,
   type Tone,
 } from './items';
+import { BoardHistory } from './undo';
 
 /** Origin of changes the local user can undo. */
 const LOCAL = Symbol('local');
@@ -82,15 +83,9 @@ export class Board {
     this.doc = doc;
     this.#items = doc.getMap('items');
     this.#meta = doc.getMap('meta');
-    this.undo = new Y.UndoManager(this.#items, {
-      trackedOrigins: new Set([LOCAL]),
-      captureTimeout: 500,
+    this.undo = new BoardHistory(this.#items, new Set([LOCAL]), () => {
+      for (const entry of this.#items.values()) if (entry instanceof Y.Map) repair(entry);
     });
-    this.undo.on('stack-item-popped', () =>
-      this.#transient(() => {
-        for (const entry of this.#items.values()) if (entry instanceof Y.Map) repair(entry);
-      }),
-    );
   }
 
   // Reading
