@@ -10,7 +10,7 @@
   /** Playing, pausing and seeking happen for everyone on the board at once. */
   const { item }: { item: MediaItem } = $props();
   const workspace = getWorkspace();
-  const { assets, board, comments } = workspace;
+  const { assets, board, canEdit, comments } = workspace;
   /** Correcting less than this while playing would be heard as a stutter. */
   const MAX_DRIFT_S = 0.4;
   const MAX_PAUSED_DRIFT_S = 0.05;
@@ -220,26 +220,40 @@
         ></audio>
       {/if}
       <div class="controls" data-interactive>
-        <button
-          class="play"
-          onclick={toggle}
-          aria-label="{blocked ? 'Listen to' : playing ? 'Pause' : 'Play'} {item.name}"
-        >
-          <Icon name={playing && !blocked ? 'pause' : 'play'} size={18} />
-        </button>
-        <input
-          bind:this={line}
-          type="range"
-          min="0"
-          max={duration || 1}
-          style:--done="{(100 * position) / (duration || 1)}%"
-          step="any"
-          value={position}
-          aria-label="Position in {item.name}"
-          aria-valuetext={formatTime(position)}
-          oninput={(event) => scrub(event.currentTarget.valueAsNumber)}
-          onchange={(event) => release(event.currentTarget.valueAsNumber)}
-        />
+        <!-- Someone who may only look has nothing to press, unless their own
+             browser waits for a click before it plays any sound, or they look at a
+             comment, which nobody else notices. -->
+        {#if canEdit || blocked || alone}
+          <button
+            class="play"
+            onclick={toggle}
+            aria-label="{blocked ? 'Listen to' : playing ? 'Pause' : 'Play'} {item.name}"
+          >
+            <Icon name={playing && !blocked ? 'pause' : 'play'} size={18} />
+          </button>
+        {/if}
+        {#if canEdit || alone}
+          <input
+            bind:this={line}
+            type="range"
+            min="0"
+            max={duration || 1}
+            style:--done="{(100 * position) / (duration || 1)}%"
+            step="any"
+            value={position}
+            aria-label="Position in {item.name}"
+            aria-valuetext={formatTime(position)}
+            oninput={(event) => scrub(event.currentTarget.valueAsNumber)}
+            onchange={(event) => release(event.currentTarget.valueAsNumber)}
+          />
+        {:else}
+          <progress
+            bind:this={line}
+            value={position}
+            max={duration || 1}
+            aria-label="Position in {item.name}"
+          ></progress>
+        {/if}
         <span class="time">{formatTime(position)} / {formatTime(duration)}</span>
         <SaveButton {item} />
       </div>
@@ -344,6 +358,29 @@
     height: 12px;
     border: 0;
     border-radius: 50%;
+    background: var(--accent);
+  }
+
+  progress {
+    flex: 1;
+    min-width: 0;
+    height: 4px;
+    appearance: none;
+    border: 0;
+    border-radius: 2px;
+    overflow: hidden;
+    background: var(--line-strong);
+  }
+
+  progress::-webkit-progress-bar {
+    background: var(--line-strong);
+  }
+
+  progress::-webkit-progress-value {
+    background: var(--accent);
+  }
+
+  progress::-moz-progress-bar {
     background: var(--accent);
   }
 

@@ -3,7 +3,8 @@
   import { motion } from '../lib/motion.svelte';
   import Backdrop from './Backdrop.svelte';
 
-  let { chosen = $bindable() }: { chosen: Kind } = $props();
+  /** Someone who may only look can still keep the background from moving. */
+  let { chosen = $bindable(), canChoose }: { chosen: Kind; canChoose: boolean } = $props();
 
   const NAMES: Record<Kind, string> = {
     mist: 'Mist',
@@ -18,20 +19,22 @@
   };
 </script>
 
-<fieldset aria-describedby="backdrop-help">
+<fieldset aria-describedby={canChoose ? 'backdrop-help' : undefined}>
   <legend>Board background</legend>
-  {#each [STILL, MOVING] as kinds (kinds)}
-    <div class="options">
-      {#each kinds as kind (kind)}
-        <label>
-          <input type="radio" name="backdrop" value={kind} bind:group={chosen} />
-          <span class="preview"><Backdrop {kind} x={0} y={0} zoom={1} small /></span>
-          {NAMES[kind]}
-        </label>
-      {/each}
-    </div>
-  {/each}
-  <p id="backdrop-help">Everyone on this board sees the same one.</p>
+  {#if canChoose}
+    {#each [STILL, MOVING] as kinds (kinds)}
+      <div class="options">
+        {#each kinds as kind (kind)}
+          <label>
+            <input type="radio" name="backdrop" value={kind} bind:group={chosen} />
+            <span class="preview"><Backdrop {kind} x={0} y={0} zoom={1} small /></span>
+            {NAMES[kind]}
+          </label>
+        {/each}
+      </div>
+    {/each}
+    <p id="backdrop-help">Everyone on this board sees the same one.</p>
+  {/if}
   <label class="motion">
     <input type="checkbox" bind:checked={motion.allowed} />
     Let backgrounds move on my screen

@@ -124,7 +124,10 @@
                   onclick={() => open({ kind: 'join', invite: board.invite })}
                 >
                   <strong>{board.title || 'Untitled board'}</strong>
-                  <span>Opened {dates.format(board.openedAt)}</span>
+                  <span>
+                    {board.lookOnly ? 'Looking only, opened' : 'Opened'}
+                    {dates.format(board.openedAt)}
+                  </span>
                 </button>
                 <button
                   class="icon-button"

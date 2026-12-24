@@ -28,9 +28,10 @@ use url::Url;
 
 use crate::{
     gate::{Members, MembersOnly},
+    membership::{Member, Membership, RoomMemory},
     mesh::{Command, Mesh, MeshProtocol, Target},
     rendezvous::Rendezvous,
-    room::{Invite, RoomSecret},
+    room::{Invite, Role, RoomKey},
     wire::{MAX_FRAME, MESH_ALPN},
 };
 
@@ -51,7 +52,10 @@ pub enum RelayChoice {
 #[derive(Clone, Debug)]
 pub struct NodeConfig {
     pub secret_key: SecretKey,
-    pub room: RoomSecret,
+    /// Decides what we may do: everybody else holds us to it.
+    pub room: RoomKey,
+    /// What [`Node::memory`] returned for this room last time, or the default.
+    pub memory: RoomMemory,
     /// Members to dial immediately.
     pub bootstrap: Vec<EndpointAddr>,
     pub relay: RelayChoice,
@@ -68,11 +72,18 @@ pub enum NodeEvent {
         peer: EndpointId,
         /// Tells successive connections to the same peer apart.
         link: usize,
+        /// What the peer has proven that it may do.
+        role: Role,
     },
     PeerDown(EndpointId),
     /// Reliable and in order per peer.
+    ///
+    /// Whether a sender may do what a message asks for is up to the receiver:
+    /// anything that changes the room must be ignored unless `role` is
+    /// [`Role::Editor`]. Nothing else stops a viewer with a modified program.
     Message {
         peer: EndpointId,
+        role: Role,
         data: Bytes,
     },
     /// May be lost or reordered.
@@ -82,6 +93,17 @@ pub enum NodeEvent {
     },
     /// Someone was turned away because the room is at capacity.
     RoomFull,
+    /// An editor (perhaps we) replaced the link. The node continues under the
+    /// new key by itself, with its connections. Store `invite`, which has the
+    /// same role as before, and [`Node::memory`] in place of the old ones.
+    Moved {
+        /// Who did it, as far as we were told.
+        by: EndpointId,
+        invite: Invite,
+    },
+    /// Someone says that our link was replaced, and that they may not tell us
+    /// the new one. Changes made from here on do not reach the others.
+    LinkReplaced,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -96,6 +118,14 @@ pub enum SendError {
     Congested,
     #[error("the node has shut down")]
     Closed,
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum ReplaceError {
+    #[error("only someone who can edit can replace the link")]
+    NotAnEditor,
+    #[error(transparent)]
+    Send(#[from] SendError),
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -113,7 +143,7 @@ pub enum AssetError {
 #[derive(Debug)]
 pub struct Node {
     router: Router,
-    room: RoomSecret,
+    membership: watch::Receiver<Membership>,
     blobs: MemStore,
     downloader: Downloader,
     commands: mpsc::Sender<Command>,
@@ -129,6 +159,7 @@ pub struct Node {
 impl Node {
     pub async fn spawn(config: NodeConfig) -> Result<Self, SpawnError> {
         let lookup = MemoryLookup::new();
+        let relayed = !matches!(config.relay, RelayChoice::Disabled);
         let relay_mode = match config.relay {
             RelayChoice::Public => RelayMode::Default,
             RelayChoice::Custom(url) => RelayMode::custom([url]),
@@ -152,7 +183,10 @@ impl Node {
         let session = rand::random();
         let (commands, command_rx) = mpsc::channel(COMMAND_QUEUE);
         let (event_tx, events) = mpsc::channel(EVENT_QUEUE);
-        let (members_tx, members) = watch::channel(HashSet::new());
+        let (members_tx, members) = watch::channel(HashMap::new());
+        let (barred_tx, barred) = watch::channel(HashSet::new());
+        let (membership_tx, membership) =
+            watch::channel(Membership::new(config.room, config.memory));
         let (addrs_tx, addrs) = watch::channel(Vec::new());
 
         let blobs = MemStore::new();
@@ -162,7 +196,7 @@ impl Node {
                 MESH_ALPN,
                 MeshProtocol::new(
                     endpoint.clone(),
-                    config.room.clone(),
+                    membership.clone(),
                     session,
                     commands.clone(),
                 ),
@@ -172,6 +206,7 @@ impl Node {
                 MembersOnly {
                     inner: BlobsProtocol::new(&blobs, None),
                     members: members.clone(),
+                    barred,
                 },
             )
             .spawn();
@@ -179,13 +214,15 @@ impl Node {
         let mut tasks = Vec::new();
         let mesh = Mesh {
             endpoint: endpoint.clone(),
-            secret: config.room.clone(),
+            relayed,
+            membership: membership_tx,
             session,
             lookup,
             commands: command_rx,
             loopback: commands.clone(),
             events: event_tx.clone(),
             members: members_tx,
+            barred: barred_tx,
             addrs: addrs_tx,
         };
         tasks.push(AbortOnDropHandle::new(spawn(mesh.run())));
@@ -196,7 +233,7 @@ impl Node {
         if let Some(url) = config.lookup_service {
             let rendezvous = Rendezvous {
                 client: pkarr_client(&endpoint, url)?,
-                key: config.room.rendezvous_key(),
+                membership: membership.clone(),
                 local: endpoint.id(),
                 members: members.clone(),
                 commands: commands.clone(),
@@ -212,7 +249,7 @@ impl Node {
 
         Ok(Self {
             router,
-            room: config.room,
+            membership,
             blobs,
             downloader,
             commands,
@@ -232,18 +269,57 @@ impl Node {
         self.router.endpoint().addr()
     }
 
-    /// An invite naming us and a few connected members, so the link keeps
+    /// What we may do in the room.
+    pub fn role(&self) -> Role {
+        self.membership.borrow().key.role()
+    }
+
+    /// An invite for someone who may do what `role` says, or `None` when we may
+    /// do less. It names us and a few connected members, so the link keeps
     /// working after any one of us leaves.
-    pub fn invite(&self) -> Invite {
+    pub fn invite(&self, role: Role) -> Option<Invite> {
+        let key = self.membership.borrow().key.lowered(role)?;
         let peers = self.addrs.borrow().clone();
-        Invite::new(self.room.clone(), [self.addr()].into_iter().chain(peers))
+        Some(match self.role() {
+            Role::Editor => Invite::new(key, [self.addr()].into_iter().chain(peers)),
+            // A newcomer gets nothing from us, so others come first.
+            Role::Viewer => Invite::new(key, peers.into_iter().chain([self.addr()])),
+        })
+    }
+
+    /// Everyone who proved membership under the current link, or was named when
+    /// it was replaced, whether or not they are connected now.
+    pub fn members(&self) -> Vec<Member> {
+        self.membership.borrow().memory.members().to_vec()
+    }
+
+    /// Changes with every [`NodeEvent::PeerUp`] and [`NodeEvent::Moved`]. Store
+    /// it as carefully as the invite: it contains earlier secrets.
+    pub fn memory(&self) -> RoomMemory {
+        self.membership.borrow().memory.clone()
+    }
+
+    /// Gives the room a new secret, which only we and those in `stay` get. The
+    /// old link stops working, and everyone else is disconnected.
+    ///
+    /// Those in `stay` who are away get the new secret when they come back with
+    /// the old one and the same endpoint id. Ids that are not in
+    /// [`Self::members`] are ignored. Done when [`NodeEvent::Moved`] arrives.
+    ///
+    /// Nobody can be made to forget what they have received, and any other
+    /// editor can do the same to us.
+    pub fn replace_link(&self, stay: Vec<EndpointId>) -> Result<(), ReplaceError> {
+        if self.role() != Role::Editor {
+            return Err(ReplaceError::NotAnEditor);
+        }
+        Ok(self.command(Command::ReplaceLink { stay })?)
     }
 
     /// Next event, or `None` once the node has shut down.
     pub async fn next_event(&self) -> Option<NodeEvent> {
         let event = self.events.lock().await.recv().await;
         match &event {
-            Some(NodeEvent::PeerUp { peer, link }) => {
+            Some(NodeEvent::PeerUp { peer, link, .. }) => {
                 lock(&self.links).insert(*peer, *link);
             }
             Some(NodeEvent::PeerDown(peer)) => {
@@ -307,7 +383,7 @@ impl Node {
         let store_error = |err: String| AssetError::Store(err);
         let has = self.blobs.has(hash).await;
         if !has.map_err(|err| store_error(format!("{err:#}")))? {
-            let providers: Vec<EndpointId> = self.members.borrow().iter().copied().collect();
+            let providers: Vec<EndpointId> = self.members.borrow().keys().copied().collect();
             if providers.is_empty() {
                 return Err(AssetError::Unavailable);
             }

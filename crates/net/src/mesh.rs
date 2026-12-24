@@ -24,9 +24,10 @@ use tokio::sync::{Semaphore, mpsc, watch};
 use tracing::{debug, warn};
 
 use crate::{
+    membership::{Membership, Move, Trail, Verdict},
     node::NodeEvent,
-    room::{Role, RoomSecret},
-    wire::{self, Authenticated, Frame, MESH_ALPN, WireError, close, closed_with},
+    room::{Invite, Role, RoomKey, RoomSecret, Side},
+    wire::{self, Authenticated, Dialed, Frame, MESH_ALPN, WireError, close, closed_with},
 };
 
 /// Every member connects to every other member, so rooms are kept small.
@@ -34,6 +35,8 @@ const MAX_PEERS: usize = 32;
 const MAX_KNOWN_PEERS: usize = 256;
 const MAX_PENDING_HANDSHAKES: usize = 32;
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(20);
+/// How long to wait for a relay before introducing ourselves without one.
+const RELAY_WAIT: Duration = Duration::from_secs(5);
 const PEER_QUEUE: usize = 4096;
 
 /// Waits before each dial attempt. Roughly two minutes in total; a peer that
@@ -44,6 +47,23 @@ const DIAL_BACKOFF: [u64; 8] = [0, 1, 2, 4, 8, 15, 30, 45];
 pub(crate) enum Command {
     Connected(Box<Authenticated>),
     Learned(Vec<EndpointAddr>),
+    /// A connected editor says that the room has a new secret.
+    Moved {
+        from: Target,
+        step: Box<Move>,
+    },
+    /// Someone we dialled with a secret that is no longer in use told us the
+    /// new one.
+    CaughtUp {
+        via: EndpointAddr,
+        step: Box<Move>,
+    },
+    /// Someone we dialled says that our secret is no longer in use.
+    Outdated,
+    /// Makes a new secret for ourselves and those in `stay`.
+    ReplaceLink {
+        stay: Vec<EndpointId>,
+    },
     Send {
         to: Option<Target>,
         data: Bytes,
@@ -71,14 +91,24 @@ enum Finished {
         conn_id: usize,
         goodbye: bool,
     },
-    Dial(EndpointId),
+    Dial {
+        peer: EndpointId,
+        serial: u64,
+    },
     Helper,
+}
+
+struct Dial {
+    /// Tells successive dials to the same peer apart.
+    serial: u64,
+    task: AbortHandle,
 }
 
 struct Peer {
     conn: Connection,
     session: [u8; 16],
     addr: EndpointAddr,
+    role: Role,
     dialer: EndpointId,
     queue: mpsc::Sender<Frame>,
     tasks: Vec<AbortHandle>,
@@ -95,13 +125,17 @@ impl Peer {
 
 pub(crate) struct Mesh {
     pub endpoint: Endpoint,
-    pub secret: RoomSecret,
+    /// Whether we are to be reached through a relay.
+    pub relayed: bool,
+    /// Only the mesh changes this.
+    pub membership: watch::Sender<Membership>,
     pub session: [u8; 16],
     pub lookup: MemoryLookup,
     pub commands: mpsc::Receiver<Command>,
     pub loopback: mpsc::Sender<Command>,
     pub events: mpsc::Sender<NodeEvent>,
-    pub members: watch::Sender<HashSet<EndpointId>>,
+    pub members: watch::Sender<HashMap<EndpointId, Role>>,
+    pub barred: watch::Sender<HashSet<EndpointId>>,
     pub addrs: watch::Sender<Vec<EndpointAddr>>,
 }
 
@@ -111,6 +145,8 @@ impl Mesh {
             mesh: self,
             peers: HashMap::new(),
             dials: HashMap::new(),
+            dialed: 0,
+            trail: Trail::default(),
             tasks: JoinSet::new(),
         };
         loop {
@@ -137,7 +173,9 @@ impl Mesh {
 struct Actor {
     mesh: Mesh,
     peers: HashMap<EndpointId, Peer>,
-    dials: HashMap<EndpointId, AbortHandle>,
+    dials: HashMap<EndpointId, Dial>,
+    dialed: u64,
+    trail: Trail,
     tasks: JoinSet<Finished>,
 }
 
@@ -168,7 +206,115 @@ impl Actor {
                     }
                 }
             }
+            Command::Moved { from, step } => self.told_of_move(from, *step).await,
+            Command::CaughtUp { via, step } => {
+                if let Some(dial) = self.dials.remove(&via.id) {
+                    dial.task.abort();
+                }
+                // Several people may tell us the same. One of them is enough,
+                // and nobody met this way can make us leave where we are.
+                if step.from == self.room() {
+                    self.follow(*step, None, None).await;
+                }
+                self.learn(via);
+            }
+            Command::Outdated => self.emit(NodeEvent::LinkReplaced).await,
+            Command::ReplaceLink { stay } => self.replace_link(&stay).await,
             Command::Shutdown => unreachable!("handled by the run loop"),
+        }
+    }
+
+    fn room(&self) -> crate::room::RoomId {
+        self.mesh.membership.borrow().key.id()
+    }
+
+    /// Moves the room to a new secret that only we and those in `stay` get.
+    async fn replace_link(&mut self, stay: &[EndpointId]) {
+        let step = {
+            let membership = self.mesh.membership.borrow();
+            if membership.key.role() != Role::Editor {
+                return;
+            }
+            let key = RoomSecret::generate().into();
+            membership.plan_move(self.mesh.endpoint.id(), stay, key)
+        };
+        let named = step.ids().collect();
+        self.follow(step, Some(named), None).await;
+    }
+
+    async fn told_of_move(&mut self, from: Target, step: Move) {
+        let is_editor = self
+            .peers
+            .get(&from.peer)
+            .is_some_and(|peer| peer.role == Role::Editor);
+        if !is_editor || !self.is_current(from.peer, from.link) {
+            return;
+        }
+        let verdict = self.trail.judge(self.room(), step.from, step.key.id());
+        let Verdict::Follow { named } = verdict else {
+            return;
+        };
+        let theirs: Vec<EndpointId> = step.ids().collect();
+        self.follow(step, None, Some(from.peer)).await;
+        // Our own replacement lost, but whoever we did not name stays out. That
+        // includes people we never heard of: someone we shut out may have made
+        // the other list.
+        if let Some(named) = named
+            && theirs.iter().any(|id| !named.contains(id))
+        {
+            self.replace_link(&named).await;
+        }
+    }
+
+    /// Continues under the new secret. Connections to those who stay remain,
+    /// because what they proved about themselves has not changed.
+    async fn follow(
+        &mut self,
+        step: Move,
+        named: Option<Vec<EndpointId>>,
+        told_by: Option<EndpointId>,
+    ) {
+        let local = self.mesh.endpoint.id();
+        let role = self.mesh.membership.borrow().key.role();
+        if step.key.role() != role {
+            warn!("ignored a new secret that would change our role");
+            return;
+        }
+        debug!(by = %step.by.fmt_short(), "the room has a new secret");
+        self.trail.record(step.from, step.key.id(), named);
+        self.mesh
+            .membership
+            .send_modify(|membership| membership.follow(&step, local));
+        self.emit(NodeEvent::Moved {
+            by: step.by,
+            invite: Invite::new(step.key.clone(), []),
+        })
+        .await;
+
+        let connected: Vec<(EndpointId, Role)> = self
+            .peers
+            .iter()
+            .map(|(id, peer)| (*id, peer.role))
+            .collect();
+        for (id, proven) in connected {
+            // A viewer cannot give anyone their key, and needs not: whoever is
+            // named hears of it from an editor.
+            let stays = match role {
+                Role::Editor => step.for_member(id, proven),
+                Role::Viewer => step.names(id).then(|| step.clone()),
+            };
+            match stays {
+                Some(theirs) if role == Role::Editor && told_by != Some(id) => {
+                    self.enqueue(id, Frame::Moved(Box::new(theirs)));
+                }
+                Some(_) => {}
+                None => {
+                    self.mesh.barred.send_modify(|barred| {
+                        barred.insert(id);
+                    });
+                    self.remove(id, close::REPLACED, b"link replaced").await;
+                }
+            }
         }
     }
 
@@ -215,14 +361,26 @@ impl Actor {
             self.mesh.lookup.add_endpoint_info(addr.clone());
         }
         let endpoint = self.mesh.endpoint.clone();
-        let secret = self.mesh.secret.clone();
+        let membership = self.mesh.membership.subscribe();
+        let relayed = self.mesh.relayed;
         let session = self.mesh.session;
         let loopback = self.mesh.loopback.clone();
-        let handle = self.tasks.spawn(async move {
+        self.dialed += 1;
+        let serial = self.dialed;
+        let done = Finished::Dial { peer: id, serial };
+        let task = self.tasks.spawn(async move {
             for wait in &DIAL_BACKOFF[first_attempt..] {
                 // Jitter keeps two peers from redialling in lockstep.
                 let jitter = rand::random_range(0..400);
                 sleep(Duration::from_millis(wait * 1000 + jitter)).await;
+                // The peer passes on the address that we introduce ourselves
+                // with. Its relay can be quicker than ours, and an address
+                // without a relay leads nobody to a browser.
+                if relayed && endpoint.addr().relay_urls().next().is_none() {
+                    let _ = timeout(RELAY_WAIT, endpoint.online()).await;
+                }
+                // The room may get a new secret between attempts.
+                let key: RoomKey = membership.borrow().key.clone();
                 let attempt = async {
                     let conn = endpoint
                         .connect(addr.clone(), MESH_ALPN)
@@ -231,37 +389,59 @@ impl Actor {
                             debug!(peer = %id.fmt_short(), "dial failed: {err:#}");
                             WireError::Connection
                         })?;
-                    wire::authenticate(conn, Role::Dialer, &secret, endpoint.addr(), session).await
+                    wire::dial(conn, &key, endpoint.addr(), session).await
                 };
+                // The actor outlives its tasks, so sending to it only fails on
+                // shutdown.
                 match timeout(HANDSHAKE_TIMEOUT, attempt).await {
-                    Ok(Ok(auth)) => {
-                        // The actor outlives its tasks, so this only fails on shutdown.
+                    Ok(Ok(Dialed::Welcome(auth))) => {
                         let _ = loopback.send(Command::Connected(Box::new(auth))).await;
-                        return Finished::Dial(id);
+                        return done;
                     }
-                    Ok(Err(WireError::NotAMember)) => {
+                    Ok(Ok(Dialed::Moved(step))) => {
+                        let (via, step) = (addr, Box::new(step));
+                        let _ = loopback.send(Command::CaughtUp { via, step }).await;
+                        return done;
+                    }
+                    Ok(Err(WireError::Replaced)) => {
+                        // Unless we heard of the new secret in the meantime.
+                        if key == membership.borrow().key {
+                            let _ = loopback.send(Command::Outdated).await;
+                            return done;
+                        }
+                    }
+                    // They may not have heard of the new secret yet.
+                    Ok(Err(WireError::NotAMember)) if !membership.borrow().is_settling() => {
                         warn!(peer = %id.fmt_short(), "peer is not in this room");
-                        return Finished::Dial(id);
+                        return done;
                     }
                     Ok(Err(err)) => debug!(peer = %id.fmt_short(), "handshake failed: {err}"),
                     Err(_) => debug!(peer = %id.fmt_short(), "handshake timed out"),
                 }
             }
-            Finished::Dial(id)
+            done
         });
-        self.dials.insert(id, handle);
+        self.dials.insert(id, Dial { serial, task });
     }
 
     async fn connected(&mut self, auth: Authenticated) {
         let id = auth.conn.remote_id();
         let local = self.mesh.endpoint.id();
-        let dialer = match auth.role {
-            Role::Dialer => local,
-            Role::Acceptor => id,
+        let dialer = match auth.side {
+            Side::Dialer => local,
+            Side::Acceptor => id,
         };
-        debug!(peer = %id.fmt_short(), role = ?auth.role, "peer authenticated");
+        debug!(peer = %id.fmt_short(), role = ?auth.role, side = ?auth.side, "peer authenticated");
         if let Some(dial) = self.dials.remove(&id) {
-            dial.abort();
+            dial.task.abort();
+        }
+        if auth.room != self.room() {
+            // The room moved during the handshake. Another one sorts it out.
+            auth.conn.close(close::REPLACED.into(), b"link replaced");
+            if auth.side == Side::Dialer {
+                self.dial(auth.addr, 1);
+            }
+            return;
         }
 
         if let Some(existing) = self.peers.get(&id) {
@@ -290,21 +470,29 @@ impl Actor {
                 conn: auth.conn.clone(),
                 session: auth.session,
                 addr: auth.addr,
+                role: auth.role,
                 dialer,
                 queue,
                 tasks: Vec::new(),
             },
         );
+        self.mesh
+            .membership
+            .send_modify(|membership| membership.meet(id, auth.role));
+        self.mesh.barred.send_modify(|barred| {
+            barred.remove(&id);
+        });
         self.publish_membership();
         // Must precede anything the reader delivers.
         self.emit(NodeEvent::PeerUp {
             peer: id,
             link: auth.conn.stable_id(),
+            role: auth.role,
         })
         .await;
 
         let tasks = vec![
-            self.spawn_reader(id, auth.conn.clone(), auth.recv),
+            self.spawn_reader(id, auth.role, auth.conn.clone(), auth.recv),
             self.spawn_writer(auth.conn.clone(), auth.send, queued),
             self.spawn_datagrams(id, auth.conn),
         ];
@@ -319,6 +507,7 @@ impl Actor {
     fn spawn_reader(
         &mut self,
         peer: EndpointId,
+        role: Role,
         conn: Connection,
         mut recv: iroh::endpoint::RecvStream,
     ) -> AbortHandle {
@@ -329,7 +518,7 @@ impl Actor {
                 match wire::read_frame(&mut recv).await {
                     Ok(Frame::App(data)) => {
                         if events
-                            .send(NodeEvent::Message { peer, data })
+                            .send(NodeEvent::Message { peer, role, data })
                             .await
                             .is_err()
                         {
@@ -342,6 +531,14 @@ impl Actor {
                             break WireError::Connection;
                         }
                     }
+                    Ok(Frame::Moved(step)) if role == Role::Editor => {
+                        let link = conn.stable_id();
+                        let from = Target { peer, link };
+                        if loopback.send(Command::Moved { from, step }).await.is_err() {
+                            break WireError::Connection;
+                        }
+                    }
+                    Ok(Frame::Moved(_)) => break WireError::Protocol,
                     Err(err) => break err,
                 }
             };
@@ -388,8 +585,10 @@ impl Actor {
     async fn finished(&mut self, done: Finished) {
         match done {
             Finished::Helper => {}
-            Finished::Dial(id) => {
-                self.dials.remove(&id);
+            Finished::Dial { peer, serial } => {
+                if self.dials.get(&peer).is_some_and(|d| d.serial == serial) {
+                    self.dials.remove(&peer);
+                }
             }
             Finished::Reader {
                 peer,
@@ -417,12 +616,14 @@ impl Actor {
     }
 
     fn publish_membership(&self) {
-        self.mesh
-            .members
-            .send_replace(self.peers.keys().copied().collect());
+        let roles = self.peers.iter().map(|(id, peer)| (*id, peer.role));
+        self.mesh.members.send_replace(roles.collect());
+        // Editors first: an invite names only a few, and those have more to give.
+        let mut peers: Vec<&Peer> = self.peers.values().collect();
+        peers.sort_by_key(|peer| std::cmp::Reverse(peer.role));
         self.mesh
             .addrs
-            .send_replace(self.peers.values().map(|p| p.addr.clone()).collect());
+            .send_replace(peers.into_iter().map(|peer| peer.addr.clone()).collect());
     }
 
     async fn emit(&self, event: NodeEvent) {
@@ -435,7 +636,7 @@ impl Actor {
 #[derive(Debug, Clone)]
 pub(crate) struct MeshProtocol {
     endpoint: Endpoint,
-    secret: RoomSecret,
+    membership: watch::Receiver<Membership>,
     session: [u8; 16],
     commands: mpsc::Sender<Command>,
     pending: Arc<Semaphore>,
@@ -444,13 +645,13 @@ pub(crate) struct MeshProtocol {
 impl MeshProtocol {
     pub fn new(
         endpoint: Endpoint,
-        secret: RoomSecret,
+        membership: watch::Receiver<Membership>,
         session: [u8; 16],
         commands: mpsc::Sender<Command>,
     ) -> Self {
         Self {
             endpoint,
-            secret,
+            membership,
             session,
             commands,
             pending: Arc::new(Semaphore::new(MAX_PENDING_HANDSHAKES)),
@@ -464,10 +665,9 @@ impl ProtocolHandler for MeshProtocol {
             conn.close(close::ROOM_FULL.into(), b"busy");
             return Ok(());
         };
-        let handshake = wire::authenticate(
+        let handshake = wire::accept(
             conn.clone(),
-            Role::Acceptor,
-            &self.secret,
+            &self.membership,
             self.endpoint.addr(),
             self.session,
         );

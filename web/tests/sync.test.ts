@@ -1,54 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { People, makeUser, type Presence } from '../src/lib/board/presence.svelte';
-import { syncDocument, type Channel } from '../src/lib/board/sync';
-import { Emitter } from '../src/lib/emitter';
-import type { Message } from '../src/lib/net/protocol';
-
-/** Members joined by links that tests can cut. Delivery is immediate. */
-class Network {
-  readonly #members = new Map<string, Member>();
-  readonly #links = new Set<string>();
-
-  join(id: string): Member {
-    const member = new Member(id, this);
-    this.#members.set(id, member);
-    return member;
-  }
-
-  connect(a: string, b: string) {
-    this.#links.add([a, b].sort().join());
-    this.#members.get(a)!.emit('peer-up', b);
-    this.#members.get(b)!.emit('peer-up', a);
-  }
-
-  disconnect(a: string, b: string) {
-    this.#links.delete([a, b].sort().join());
-    this.#members.get(a)!.emit('peer-down', b);
-    this.#members.get(b)!.emit('peer-down', a);
-  }
-
-  deliver(from: string, message: Message, to?: string) {
-    for (const [id, member] of this.#members) {
-      if (id === from || (to && id !== to)) continue;
-      if (this.#links.has([from, id].sort().join())) member.emit('message', from, message);
-    }
-  }
-}
-
-type Events = { 'peer-up': [string]; 'peer-down': [string]; message: [string, Message] };
-
-class Member extends Emitter<Events> implements Channel {
-  constructor(
-    readonly id: string,
-    readonly network: Network,
-  ) {
-    super();
-  }
-  send(message: Message, peer?: string) {
-    this.network.deliver(this.id, message, peer);
-  }
-}
+import { syncDocument } from '../src/lib/board/sync';
+import { Network } from './network';
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());

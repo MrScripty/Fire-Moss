@@ -39,6 +39,35 @@ export type Message =
   /** One JPEG picture of a shared screen, for peers without a direct link. */
   | { kind: 'screen-frame'; data: Uint8Array };
 
+/**
+ * What changes the board may only come from someone who can edit it. Every
+ * member decides this for itself about what it receives: what a viewer's own
+ * program holds back is no protection against a modified one.
+ */
+const CHANGES_BOARD: Record<Exclude<Message['kind'], 'control'> | Control['t'], boolean> = {
+  /** Asks for what the sender does not have yet. */
+  'sync-state': false,
+  'sync-update': true,
+  /** People speak for themselves only (see `People`). */
+  presence: false,
+  /** Voice and files use the same direct connection as shared screens. */
+  rtc: false,
+  /** Shows on everyone's board while it is drawn. */
+  stroke: true,
+  'stroke-end': true,
+  /** Sharing a screen puts it on the board. */
+  'screen-frame': true,
+  /** Takes people away from what they are doing. */
+  'show-comment': true,
+  /** Whoever watches a screen says this. */
+  'frame-shown': false,
+  'asset-wanted': false,
+};
+
+export function maySend(message: Message, canEdit: boolean): boolean {
+  return canEdit || !CHANGES_BOARD[message.kind === 'control' ? message.control.t : message.kind];
+}
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
 

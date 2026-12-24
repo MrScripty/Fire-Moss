@@ -72,17 +72,26 @@
   <button class="icon-button" aria-label="All boards" title="All boards" onclick={onLeave}>
     <Icon name="home" />
   </button>
-  <input
-    class="title"
-    value={workspace.title}
-    placeholder="Untitled board"
-    aria-label="Board name"
-    maxlength="120"
-    oninput={(event) => workspace.board.setTitle(event.currentTarget.value)}
-    onkeydown={(event) => {
-      if (event.key === 'Enter') event.currentTarget.blur();
-    }}
-  />
+  {#if !workspace.canEdit}
+    <div class="names">
+      <span class="title fixed">{workspace.title || 'Untitled board'}</span>
+      <span class="looking" title="Your link lets you look at this board, not change it">
+        <Icon name="eye" size={16} /> Looking only
+      </span>
+    </div>
+  {:else}
+    <input
+      class="title"
+      value={workspace.title}
+      placeholder="Untitled board"
+      aria-label="Board name"
+      maxlength="120"
+      oninput={(event) => workspace.board.setTitle(event.currentTarget.value)}
+      onkeydown={(event) => {
+        if (event.key === 'Enter') event.currentTarget.blur();
+      }}
+    />
+  {/if}
   <button
     class="icon-button"
     aria-label="Search this board"
@@ -132,8 +141,10 @@
             ? person.voice.muted
               ? ', muted'
               : ', in voice chat'
-            : ''}"
-          title="{person.user.name}, {route(peer)}. Click to follow."
+            : ''}{person.canEdit ? '' : ', looking only'}"
+          title="{person.user.name}, {route(peer)}{person.canEdit
+            ? ''
+            : ', looking only'}. Click to follow."
           onclick={() => (workspace.following = workspace.following === peer ? null : peer)}
         >
           {initials(person.user.name)}
@@ -147,7 +158,7 @@
     {/each}
   </ul>
 
-  {#if canShareScreen()}
+  {#if canShareScreen() && workspace.canEdit}
     <button
       class={['icon-button', { live: screens.sharing }]}
       aria-label={screens.sharing ? 'Stop sharing your screen' : 'Share your screen'}
@@ -223,8 +234,36 @@
     text-overflow: ellipsis;
   }
 
-  .title:hover {
+  input.title:hover {
     background: var(--hover);
+  }
+
+  .names {
+    display: flex;
+    align-items: center;
+  }
+
+  .fixed {
+    width: auto;
+    max-width: 190px;
+    overflow: hidden;
+    line-height: 36px;
+    white-space: nowrap;
+  }
+
+  .looking {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    margin: 0 4px;
+    padding: 0 9px 0 7px;
+    border-radius: 7px;
+    background: var(--accent-tint);
+    color: var(--accent);
+    font-size: 13px;
+    font-weight: 550;
+    white-space: nowrap;
   }
 
   .status {
@@ -325,6 +364,28 @@
     }
     .following {
       top: 128px;
+    }
+    /* Under each other, because there is no room beside each other. */
+    .left > .names {
+      flex-direction: column;
+      align-items: flex-start;
+      flex: 0 1 120px;
+      min-width: 0;
+      padding: 0 5px;
+    }
+    .fixed {
+      max-width: 100%;
+      height: 19px;
+      padding: 0;
+      font-size: 14px;
+      line-height: 19px;
+    }
+    .looking {
+      height: 17px;
+      margin: 0;
+      padding: 0;
+      background: none;
+      font-size: 12.5px;
     }
   }
 </style>

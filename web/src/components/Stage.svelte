@@ -159,6 +159,7 @@
     if (workspace.presenting.active) {
       return presentGesture(workspace, pointer, event.pointerType === 'touch');
     }
+    if (!workspace.canEdit) return lookGesture(target, pointer);
 
     const { tool } = workspace;
     if (tool !== 'select') workspace.select([]);
@@ -213,6 +214,29 @@
     return withDoubleClick(pointer, id, moveGesture(workspace, pointer, onClick));
   }
 
+  /** For those who may only look: dragging moves around, clicking selects. */
+  function lookGesture(target: Element, start: PointerInfo): Gesture {
+    const pan = panGesture(workspace, start);
+    let moved = false;
+    return {
+      move(pointer) {
+        moved ||= Math.hypot(pointer.px - start.px, pointer.py - start.py) > DOUBLE_CLICK_PX;
+        if (!moved) return;
+        panning = true;
+        workspace.following = null;
+        pan.move(pointer);
+      },
+      end() {
+        pan.end();
+        if (moved) return;
+        const id = target.closest<HTMLElement>('[data-item]')?.dataset.item;
+        if (!id) workspace.comments.leave();
+        workspace.select(id ? [id] : []);
+      },
+      cancel: () => pan.cancel(),
+    };
+  }
+
   /** Browsers aim `dblclick` at whatever captured the pointer, so detect it here. */
   function withDoubleClick(start: PointerInfo, id: string | null, inner: Gesture): Gesture {
     let moved = false;
@@ -245,7 +269,7 @@
   /** Hands input to an item's content, for items that have something to use. */
   function open(id: string) {
     const item = items.get(id);
-    if (!item) return;
+    if (!item || !workspace.canEdit) return;
     const { type } = item;
     const models = type === 'gallery' && item.kind === 'model';
     if (type === 'note' || type === 'model' || type === 'shape' || type === 'area' || models) {
@@ -355,6 +379,7 @@
       void workspace.addFiles(files, x, y);
     } else if (text.trim()) {
       event.preventDefault();
+      if (!workspace.mayEdit()) return;
       workspace.board.checkpoint();
       const id = workspace.board.add({
         type: 'note',
@@ -403,6 +428,7 @@
     }
     // As in other programs. It works inside a spreadsheet, where C is a letter.
     if ((event.ctrlKey || event.metaKey) && event.altKey && event.code === 'KeyM') {
+      if (!workspace.comments.canWrite) return;
       event.preventDefault();
       if (!document.querySelector('dialog[open]')) workspace.comments.startHere();
       return;
@@ -422,9 +448,10 @@
   /** Returns whether the shortcut was used. */
   function command(key: string, shift: boolean): boolean {
     const { board } = workspace;
-    if (key === 'z') shift ? board.undo.redo() : board.undo.undo();
+    if (key === 'a') workspace.select(items.keys());
+    else if (!workspace.canEdit) return false;
+    else if (key === 'z') shift ? board.undo.redo() : board.undo.undo();
     else if (key === 'y') board.undo.redo();
-    else if (key === 'a') workspace.select(items.keys());
     else if (key === 'd') workspace.duplicateSelected();
     else if (key === 'g') areaAroundSelection(workspace);
     else return false;
@@ -440,13 +467,13 @@
       spaceHeld = true;
       return true;
     }
-    if (key === 'Enter') {
+    if (key === 'Enter' && workspace.canEdit) {
       const [only] = selection;
       if (onControl || !only || selection.size !== 1) return false;
       open(only);
       return true;
     }
-    if ((key === 'Delete' || key === 'Backspace') && selection.size > 0) {
+    if ((key === 'Delete' || key === 'Backspace') && selection.size > 0 && workspace.canEdit) {
       workspace.removeSelected(event.shiftKey);
       return true;
     }
@@ -461,7 +488,7 @@
       if (onControl) return false;
       const step = event.shiftKey ? 5 : 1;
       const [dx, dy] = [nudge[0] * step, nudge[1] * step];
-      if (selection.size === 0) camera.pan(-dx * 5, -dy * 5);
+      if (selection.size === 0 || !workspace.canEdit) camera.pan(-dx * 5, -dy * 5);
       else {
         new Move(workspace.board, items, selection).to(dx, dy);
       }
@@ -473,7 +500,7 @@
     else if (key === '1') workspace.fitAll();
     else {
       const tool = TOOL_KEYS[key.toLowerCase() as keyof typeof TOOL_KEYS];
-      if (!tool || event.shiftKey) return false;
+      if (!tool || event.shiftKey || !workspace.canEdit) return false;
       workspace.tool = tool;
     }
     return true;
@@ -525,8 +552,8 @@
   oncontextmenu={(event) => event.preventDefault()}
   ondragover={(event) => {
     event.preventDefault();
-    dropping = true;
-    choice = dropChoice(event, stage, items, choice);
+    dropping = workspace.canEdit;
+    if (dropping) choice = dropChoice(event, stage, items, choice);
   }}
   ondragleave={(event) => {
     dropping = false;

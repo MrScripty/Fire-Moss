@@ -98,7 +98,7 @@
     </fieldset>
 
     <ThemePicker />
-    <BackdropPicker bind:chosen={backdrop} />
+    <BackdropPicker bind:chosen={backdrop} canChoose={workspace.canEdit} />
 
     <div class="field">
       <span>Backup</span>

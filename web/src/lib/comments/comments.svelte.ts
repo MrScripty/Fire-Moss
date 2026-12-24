@@ -158,12 +158,14 @@ export class Comments {
 
   constructor(workspace: Workspace) {
     this.#workspace = workspace;
-    const { board, session, room } = workspace;
+    const { board, session } = workspace;
     this.#store = new CommentStore(board.doc);
     this.#refresh(this.#store.ids());
-    for (const id of loadRead(room)) this.#read.add(id);
+    for (const id of loadRead(workspace.room)) this.#read.add(id);
     board.leaving = (ids) => this.#leave(ids);
     const onstorage = ({ key }: StorageEvent) => {
+      // The room changes when the link is replaced.
+      const { room } = workspace;
       if (isReadKey(room, key)) for (const id of loadRead(room)) this.#read.add(id);
     };
     window.addEventListener('storage', onstorage);
@@ -183,7 +185,7 @@ export class Comments {
 
   /** Whether this person may write. Reading is always possible. */
   get canWrite(): boolean {
-    return true;
+    return this.#workspace.canEdit;
   }
 
   #refresh(ids: Iterable<string>): void {

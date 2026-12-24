@@ -156,10 +156,12 @@
           onpointercancel={active ? onpointerup : undefined}
           onkeydown={active ? onkeydown : undefined}
         ></canvas>
-        <span class="hint">
-          <Icon name="cube" size={14} />
-          {active ? 'Drag to turn, scroll to zoom' : 'Double-click to turn'}
-        </span>
+        {#if workspace.canEdit}
+          <span class="hint">
+            <Icon name="cube" size={14} />
+            {active ? 'Drag to turn, scroll to zoom' : 'Double-click to turn'}
+          </span>
+        {/if}
       {/if}
     {/snippet}
   </AssetGate>

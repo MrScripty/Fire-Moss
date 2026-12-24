@@ -9,7 +9,7 @@
   import { messageOf } from '../../lib/workspace.svelte';
 
   const workspace = getWorkspace();
-  const { linked, people } = workspace;
+  const { canEdit, linked, people } = workspace;
   const links = $derived([...linked.links.values()].filter(({ state }) => state !== 'ended'));
   const others = $derived(
     [...people.others.values()].flatMap(({ user, linked = [] }) =>
@@ -89,86 +89,91 @@
   {/if}
 {/snippet}
 
-<section aria-labelledby="linked-title">
-  <h3 id="linked-title">Linked from your computer</h3>
-  {#if canFollow()}
-    <p>
-      When a program saves a linked file, everyone on the board gets the new version. Fire Moss only
-      reads, and only while this board is open here. A linked file with the name of one on the board
-      becomes its next version.
-    </p>
-  {:else}
-    <p>
-      In Chrome and Edge on a computer, the board can keep up with a file or folder and add a new
-      version whenever a program saves. This browser does not offer that. You can still drop new
-      versions on the board.
-    </p>
-  {/if}
-
-  {#if links.length > 0 || others.length > 0}
-    <ul class="links">
-      {#each links as each (each.id)}
-        <li>
-          <div class="about">
-            <span class="name">{each.name}</span>
-            <span class="state" role="status">{status(each)}</span>
-            {#each each.problems as [name, words] (name)}
-              <span class="problem">{words}</span>
-            {/each}
-            {#if each.kind === 'folder' && each.unreadable.length > 0}
-              <span class="problem">Cannot be read right now: {each.unreadable.join(', ')}</span>
-            {/if}
-            {@render leftOut(each.skipped)}
-          </div>
-          {#if each.state === 'asking'}
-            <button class="button primary" onclick={() => void linked.continue()}>Allow</button>
-          {/if}
-          <button
-            class="button"
-            aria-label="Stop linking {each.name}"
-            title="What is on the board stays there"
-            onclick={() => void linked.stop(each)}
-          >
-            Stop
-          </button>
-        </li>
-      {/each}
-      {#each others as { name, kind, by }, index (index)}
-        <li>
-          <div class="about">
-            <span class="name">{name}</span>
-            <span class="state">{kind === 'file' ? 'File' : 'Folder'} linked by {by}</span>
-          </div>
-        </li>
-      {/each}
-    </ul>
-  {/if}
-
-  {#if choice}
-    <div class="choice" role="group" aria-label="Link {choice.handle.name}">
+<!-- Someone who may only look has none of their own. -->
+{#if canEdit || others.length > 0}
+  <section aria-labelledby="linked-title">
+    <h3 id="linked-title">Linked from your computer</h3>
+    {#if !canEdit}
+      <p>When a program saves one of these files, everyone on the board gets the new version.</p>
+    {:else if canFollow()}
       <p>
-        <strong>{choice.handle.name}</strong> has {files(choice.listing.files.length)},
-        {formatBytes(choice.bytes)}. Everyone on the board can open what is added.
+        When a program saves a linked file, everyone on the board gets the new version. Fire Moss
+        only reads, and only while this board is open here. A linked file with the name of one on
+        the board becomes its next version.
       </p>
-      {@render leftOut(choice.listing.skipped)}
-      <div class="actions">
-        <button class="button primary" onclick={() => void link('now')}>
-          Add {files(choice.listing.files.length)} and keep up
-        </button>
-        <button class="button" onclick={() => void link('next')}>
-          Only what is saved from now on
-        </button>
-        <button class="button" onclick={() => (choice = null)}>Cancel</button>
+    {:else}
+      <p>
+        In Chrome and Edge on a computer, the board can keep up with a file or folder and add a new
+        version whenever a program saves. This browser does not offer that. You can still drop new
+        versions on the board.
+      </p>
+    {/if}
+
+    {#if links.length > 0 || others.length > 0}
+      <ul class="links">
+        {#each links as each (each.id)}
+          <li>
+            <div class="about">
+              <span class="name">{each.name}</span>
+              <span class="state" role="status">{status(each)}</span>
+              {#each each.problems as [name, words] (name)}
+                <span class="problem">{words}</span>
+              {/each}
+              {#if each.kind === 'folder' && each.unreadable.length > 0}
+                <span class="problem">Cannot be read right now: {each.unreadable.join(', ')}</span>
+              {/if}
+              {@render leftOut(each.skipped)}
+            </div>
+            {#if each.state === 'asking'}
+              <button class="button primary" onclick={() => void linked.continue()}>Allow</button>
+            {/if}
+            <button
+              class="button"
+              aria-label="Stop linking {each.name}"
+              title="What is on the board stays there"
+              onclick={() => void linked.stop(each)}
+            >
+              Stop
+            </button>
+          </li>
+        {/each}
+        {#each others as { name, kind, by }, index (index)}
+          <li>
+            <div class="about">
+              <span class="name">{name}</span>
+              <span class="state">{kind === 'file' ? 'File' : 'Folder'} linked by {by}</span>
+            </div>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+
+    {#if choice}
+      <div class="choice" role="group" aria-label="Link {choice.handle.name}">
+        <p>
+          <strong>{choice.handle.name}</strong> has {files(choice.listing.files.length)},
+          {formatBytes(choice.bytes)}. Everyone on the board can open what is added.
+        </p>
+        {@render leftOut(choice.listing.skipped)}
+        <div class="actions">
+          <button class="button primary" onclick={() => void link('now')}>
+            Add {files(choice.listing.files.length)} and keep up
+          </button>
+          <button class="button" onclick={() => void link('next')}>
+            Only what is saved from now on
+          </button>
+          <button class="button" onclick={() => (choice = null)}>Cancel</button>
+        </div>
       </div>
-    </div>
-  {:else if canFollow()}
-    <div class="actions">
-      <button class="button" onclick={() => void pick('folder')}>Link a folder</button>
-      <button class="button" onclick={() => void pick('file')}>Link a file</button>
-    </div>
-  {/if}
-  {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
-</section>
+    {:else if canEdit && canFollow()}
+      <div class="actions">
+        <button class="button" onclick={() => void pick('folder')}>Link a folder</button>
+        <button class="button" onclick={() => void pick('file')}>Link a file</button>
+      </div>
+    {/if}
+    {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+  </section>
+{/if}
 
 <style>
   section {
