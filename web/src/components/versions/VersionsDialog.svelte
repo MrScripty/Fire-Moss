@@ -166,7 +166,7 @@
         <VersionList
           {versions}
           sides={sides.map(({ version }) => version.id)}
-          editable
+          editable={workspace.canEdit}
           onPick={pick}
           onBringBack={bringBack}
           onSave={(version, number) => void save(version, number)}
@@ -174,18 +174,20 @@
         />
       </div>
       {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
-      <button class="button" disabled={adding} onclick={() => picker?.click()}>
-        <Icon name="plus" size={18} />
-        {adding ? 'Adding the file' : 'Add a new version'}
-      </button>
-      <input
-        bind:this={picker}
-        type="file"
-        hidden
-        aria-label="File for a new version"
-        onchange={() => void add()}
-      />
-      <KeepUp {item} onProblem={(words) => (problem = words)} />
+      {#if workspace.canEdit}
+        <button class="button" disabled={adding} onclick={() => picker?.click()}>
+          <Icon name="plus" size={18} />
+          {adding ? 'Adding the file' : 'Add a new version'}
+        </button>
+        <input
+          bind:this={picker}
+          type="file"
+          hidden
+          aria-label="File for a new version"
+          onchange={() => void add()}
+        />
+        <KeepUp {item} onProblem={(words) => (problem = words)} />
+      {/if}
       <p class="private">What you look at and compare here, only you see.</p>
     </div>
   {/if}

@@ -54,6 +54,11 @@ export function saveRead(room: string, ids: Iterable<string>): void {
   save(read(room), JSON.stringify(all.slice(-MAX_READ)));
 }
 
+/** The room of a board changes when its link is replaced. */
+export function moveRead(from: string, to: string): void {
+  saveRead(to, loadRead(from));
+}
+
 export function isReadKey(room: string, key: string | null): boolean {
   return key === read(room);
 }

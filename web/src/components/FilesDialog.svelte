@@ -54,7 +54,10 @@
 >
   <h2 id="files-title">Files on this board</h2>
   {#if files.length === 0}
-    <p>There are none yet. Drop files on the board, or use Add files in the toolbar.</p>
+    <p>
+      There are none yet.
+      {#if workspace.canEdit}Drop files on the board, or use Add files in the toolbar.{/if}
+    </p>
   {:else}
     <p>{files.length === 1 ? '1 file' : `${files.length} files`}, {formatBytes(total)}</p>
     <ul>

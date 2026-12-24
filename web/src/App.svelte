@@ -28,10 +28,6 @@
       if (request.kind === 'join') {
         workspace.destination = request.area ?? (request.invite === invite ? area : null);
       }
-      // Without addresses: whoever reloads or bookmarks this finds the others
-      // again even if everyone's address has changed.
-      showInvite(workspace.bare);
-      invite = workspace.bare;
     } catch (cause) {
       console.error('Opening a board failed', cause);
       error = `The board could not be opened: ${messageOf(cause, 'something went wrong')}`;
@@ -61,6 +57,15 @@
     invite = null;
     showInvite(null);
   }
+
+  $effect(() => {
+    if (!workspace) return;
+    // Without addresses: whoever reloads or bookmarks this finds the others
+    // again even if everyone's address has changed. Someone may replace the
+    // link while the board is open.
+    showInvite(workspace.bare);
+    invite = workspace.bare;
+  });
 
   onMount(() => {
     // Reloading a board you already know goes straight back to it. A first

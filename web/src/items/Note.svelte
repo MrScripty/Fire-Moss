@@ -38,6 +38,13 @@
     });
   });
 
+  /** Someone who may only look sees what is ticked, and cannot change it. */
+  function lockBoxes(element: HTMLElement) {
+    void html;
+    if (workspace.canEdit) return;
+    for (const box of element.querySelectorAll('input')) box.disabled = true;
+  }
+
   /** Ticks a box in the note's text, where the checkbox came from. */
   function onclick(event: MouseEvent) {
     const box = event.target;
@@ -68,12 +75,12 @@
   {:else if item.text}
     <!-- Clicks only matter on the checkboxes, which take keys by themselves. -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="text" bind:this={content} {onclick}>
+    <div class="text" bind:this={content} {onclick} {@attach lockBoxes}>
       <!-- eslint-disable-next-line svelte/no-at-html-tags -- escaped by renderMarkdown -->
       {@html html}
     </div>
   {:else}
-    <div class="empty">Double-click to write</div>
+    <div class="empty">{workspace.canEdit ? 'Double-click to write' : 'Nothing here yet'}</div>
   {/if}
 </div>
 

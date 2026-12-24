@@ -111,7 +111,7 @@ export class Screens {
         }
       }),
     ];
-    this.#removeLeftovers();
+    if (session.canEdit) this.#removeLeftovers();
   }
 
   /** Whether someone else can be heard. Muted people can listen to the sound. */

@@ -23,7 +23,7 @@
   style:--px="{px}px"
 ></div>
 {#each ['top', 'right', 'bottom', 'left'] as side (side)}
-  <div class={['edge', side, { still: workspace.tool !== 'select' }]} style:--grip="{grip}px"></div>
+  <div class={['edge', side, { still: workspace.tool !== 'select' || !workspace.canEdit }]} style:--grip="{grip}px"></div>
 {/each}
 
 <style>
