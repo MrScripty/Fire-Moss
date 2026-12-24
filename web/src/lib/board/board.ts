@@ -1,6 +1,22 @@
 /** The shared document behind a board, and every way the app changes it. */
 import * as Y from 'yjs';
-import { decodeItem, type Item, type NewItem, type Playback, type Tone } from './items';
+import { rowLayout } from '../canvas/geometry';
+import { gridFrom, tableFromText, tableOf, toMarkdownTable, type Cells } from '../sheet/grid';
+import { holderOf, resolveLine, type LineBox } from './diagram';
+import {
+  decodeItem,
+  isFileLike,
+  isLine,
+  STOPPED,
+  type FileLike,
+  type FileLikeType,
+  type GalleryItem,
+  type Item,
+  type NewItem,
+  type Playback,
+  type Route,
+  type Tone,
+} from './items';
 
 /** Origin of changes the local user can undo. */
 const LOCAL = Symbol('local');
@@ -16,7 +32,24 @@ export type Patch = Partial<{
   tone: Tone;
   color: string;
   size: number;
+  fill: Tone;
+  route: Route;
+  from: string | null;
+  to: string | null;
+  flipX: boolean;
+  flipY: boolean;
 }>;
+
+/** The kind of gallery an item could join or already is. */
+export function galleryKind(item: Item): FileLikeType | null {
+  if (item.type === 'gallery') return item.kind;
+  return isFileLike(item) ? item.type : null;
+}
+
+/** Room for the controls that surround a gallery's content. */
+const GALLERY_CHROME = 40;
+const GALLERY_LIST = { w: 340, h: 250 };
+const GALLERY_GAP = 24;
 
 const MAX_TITLE = 120;
 
@@ -47,9 +80,42 @@ export class Board {
     return entry instanceof Y.Map ? decodeItem(id, entry) : null;
   }
 
-  noteText(id: string): Y.Text | null {
+  /** The item as everyone sees it: lines reach their ends, galleries know their members. */
+  resolved(id: string): Item | null {
+    const item = this.get(id);
+    if (!item) return null;
+    if (isLine(item)) return resolveLine(item, (end) => this.#holder(end));
+    if (item.type === 'gallery') return { ...item, members: this.#members(item) };
+    return item;
+  }
+
+  #holder(id: string) {
+    const item = this.get(id);
+    if (!item) return null;
+    const gallery = isFileLike(item) && item.gallery ? this.get(item.gallery) : null;
+    return holderOf(gallery?.type === 'gallery' ? gallery : item);
+  }
+
+  #members({ id: gallery, kind }: GalleryItem): FileLike[] {
+    const members: FileLike[] = [];
+    for (const [id, entry] of this.#items) {
+      if (!(entry instanceof Y.Map) || entry.get('gallery') !== gallery) continue;
+      const item = this.get(id);
+      if (item && isFileLike(item) && item.type === kind) members.push(item);
+    }
+    return members.sort(bySlot);
+  }
+
+  /** The text of a note, or the label of a shape. */
+  textOf(id: string): Y.Text | null {
     const content = this.#items.get(id)?.get('text');
     return content instanceof Y.Text ? content : null;
+  }
+
+  /** Shapes from before labels existed have no text until someone writes one. */
+  ensureText(id: string): void {
+    const entry = this.#items.get(id);
+    if (entry && !this.textOf(id)) this.#transient(() => entry.set('text', new Y.Text()));
   }
 
   get title(): string {
@@ -87,6 +153,20 @@ export class Board {
     return id;
   }
 
+  /** For things that end by themselves, which undo must not bring back. */
+  addTransient(item: NewItem): string {
+    const id = crypto.randomUUID();
+    this.#transient(() => this.#insert(id, { ...item, z: this.#topZ() + 1 }));
+    return id;
+  }
+
+  removeTransient(id: string): void {
+    this.#transient(() => {
+      this.#release(new Set([id]));
+      this.#items.delete(id);
+    });
+  }
+
   /** Applies several patches as one change. Items that are gone are skipped. */
   update(patches: Iterable<[id: string, patch: Patch]>): void {
     this.#edit(() => {
@@ -94,27 +174,264 @@ export class Board {
     });
   }
 
+  /** Deleting a gallery deletes what is in it. */
   remove(ids: Iterable<string>): void {
     this.#edit(() => {
-      for (const id of ids) this.#items.delete(id);
+      const gone = new Set(ids);
+      for (const id of [...gone]) {
+        const item = this.resolved(id);
+        if (item?.type === 'gallery') for (const member of item.members) gone.add(member.id);
+      }
+      this.#release(gone);
+      for (const id of gone) this.#items.delete(id);
     });
   }
 
-  duplicate(ids: Iterable<string>, offset: number): string[] {
-    const copies: string[] = [];
+  /** Leaves lines where they are when an item they hold on to goes away. */
+  #release(gone: ReadonlySet<string>): void {
+    for (const [id, entry] of [...this.#items]) {
+      if (gone.has(id) || !(entry instanceof Y.Map)) continue;
+      const lost = (['from', 'to'] as const).filter((end) => gone.has(String(entry.get(end))));
+      if (lost.length > 0) this.detach(id, lost);
+    }
+  }
+
+  /**
+   * Lets go of the named ends of a line without moving it. What is stored then
+   * matches what is shown, so the line can be moved by changing its position.
+   */
+  detach(id: string, ends: readonly ('from' | 'to')[]): void {
+    const line = this.resolved(id);
+    if (!line || !isLine(line)) return;
+    const { x, y, w, h, flipX, flipY } = line;
     this.#edit(() => {
+      this.#patch(id, { x, y, w, h, flipX, flipY });
+      for (const end of ends) this.#patch(id, { [end]: null });
+    });
+  }
+
+  /** Redraws a line, holding on to the given items or to nothing. */
+  reconnect(id: string, box: LineBox, from: string | null, to: string | null): void {
+    const { x, y, w, h, flipX, flipY } = box;
+    this.update([[id, { x, y, w, h, flipX, flipY, from, to }]]);
+  }
+
+  duplicate(ids: Iterable<string>, offset: number): string[] {
+    const copies = new Map<string, string>();
+    this.#edit(() => {
+      const items = [...ids]
+        .map((id) => this.resolved(id))
+        .filter((item) => item !== null && item.type !== 'screen');
+      for (const item of items) copies.set(item.id, crypto.randomUUID());
       let z = this.#topZ();
-      for (const id of ids) {
-        const item = this.get(id);
-        if (!item) continue;
-        const copy = crypto.randomUUID();
+      for (const item of items) {
+        const { id, ...fields } = item;
         z += 1;
-        const { id: _, ...fields } = item;
-        this.#insert(copy, { ...fields, x: item.x + offset, y: item.y + offset, z });
-        copies.push(copy);
+        const moved = { ...fields, x: item.x + offset, y: item.y + offset, z };
+        if (moved.type === 'gallery') {
+          const { members, ...gallery } = moved;
+          const inside = new Map(members.map((member) => [member.id, crypto.randomUUID()]));
+          const current = inside.get(gallery.current ?? '') ?? null;
+          this.#insert(copies.get(id)!, { ...gallery, current });
+          for (const { id: member, ...rest } of members) {
+            this.#insert(inside.get(member)!, { ...rest, gallery: copies.get(id)! });
+          }
+        } else if (moved.type === 'shape') {
+          // Copied lines connect copied items. Other ends stay loose.
+          const follow = (end: string | null) => (end && copies.get(end)) ?? null;
+          const [from, to] = [follow(moved.from), follow(moved.to)];
+          const { bend: _, ...shape } = moved;
+          this.#insert(copies.get(id)!, { ...shape, from, to });
+        } else {
+          this.#insert(copies.get(id)!, moved);
+        }
       }
     });
-    return copies;
+    return [...copies.values()];
+  }
+
+  // Galleries
+
+  /**
+   * Puts files and galleries of one kind together, in the place of `target`.
+   * Returns the gallery's id, or null when they do not belong together.
+   */
+  collect(target: string, ids: readonly string[]): string | null {
+    const place = this.resolved(target);
+    const kind = place && galleryKind(place);
+    if (!place || !kind) return null;
+    const added = ids
+      .filter((id) => id !== target)
+      .map((id) => this.resolved(id))
+      .filter((item) => item !== null)
+      .filter((item) => galleryKind(item) === kind);
+    if (added.length === 0) return null;
+
+    let gallery = target;
+    this.#edit(() => {
+      let slot = 0;
+      const join = (item: FileLike) => {
+        this.#items.get(item.id)?.set('gallery', gallery);
+        this.#items.get(item.id)?.set('slot', slot);
+        slot += 1;
+      };
+      if (place.type === 'gallery') {
+        slot = (place.members.at(-1)?.slot ?? -1) + 1;
+      } else {
+        gallery = crypto.randomUUID();
+        const listed = kind === 'audio' || kind === 'file';
+        const { x, y, z } = place;
+        const size = listed
+          ? GALLERY_LIST
+          : { w: Math.max(place.w, 240), h: place.h + GALLERY_CHROME };
+        this.#insert(gallery, { type: 'gallery', kind, current: null, x, y, z, ...size });
+        this.#repoint(target, gallery);
+        join(place as FileLike);
+      }
+      for (const item of added) {
+        this.#repoint(item.id, gallery);
+        for (const member of item.type === 'gallery' ? item.members : [item as FileLike]) {
+          join(member);
+        }
+        if (item.type === 'gallery') this.#items.delete(item.id);
+      }
+      const first = added[0]!;
+      const shown = first.type === 'gallery' ? first.members[0]?.id : first.id;
+      this.#items.get(gallery)?.set('current', shown ?? null);
+    });
+    return gallery;
+  }
+
+  /** Lines that held on to `from` now hold on to `to`. */
+  #repoint(from: string, to: string): void {
+    for (const entry of this.#items.values()) {
+      if (!(entry instanceof Y.Map)) continue;
+      for (const end of ['from', 'to']) if (entry.get(end) === from) entry.set(end, to);
+    }
+  }
+
+  /** Puts members back on the board beside their gallery. One left over follows. */
+  takeOut(gallery: string, members: readonly string[]): string[] {
+    const item = this.resolved(gallery);
+    if (item?.type !== 'gallery') return [];
+    const leaving = item.members.filter(({ id }) => members.includes(id));
+    if (leaving.length === 0) return [];
+    const staying = item.members.filter((member) => !leaving.includes(member));
+    this.#edit(() => {
+      let { x } = item;
+      if (staying.length === 1) {
+        const [last] = staying;
+        this.#leaveGallery(last!, item, { x, y: item.y });
+        this.#repoint(gallery, last!.id);
+        x += last!.w + GALLERY_GAP;
+      } else if (staying.length > 1) {
+        x += item.w + GALLERY_GAP;
+      }
+      const place = rowLayout();
+      for (const member of leaving) {
+        this.#leaveGallery(member, item, place({ ...member, x, y: item.y }));
+      }
+      if (staying.length < 2) {
+        this.#release(new Set([gallery]));
+        this.#items.delete(gallery);
+      } else if (leaving.some(({ id }) => id === item.current)) {
+        this.#items.get(gallery)?.set('current', staying[0]!.id);
+      }
+    });
+    return leaving.map(({ id }) => id);
+  }
+
+  #leaveGallery({ id }: FileLike, { z }: GalleryItem, at: { x: number; y: number }): void {
+    this.#items.get(id)?.set('gallery', null);
+    this.#patch(id, { ...at, z });
+  }
+
+  /** Shows a member to everyone. */
+  turnTo(gallery: string, member: string): void {
+    const item = this.resolved(gallery);
+    if (item?.type !== 'gallery' || item.current === member) return;
+    this.#transient(() => {
+      for (const { id, ...rest } of item.members) {
+        if ('playback' in rest && rest.playback.playing)
+          this.#items.get(id)?.set('playback', STOPPED);
+      }
+      this.#items.get(gallery)?.set('current', member);
+    });
+  }
+
+  /** Adds to the end of a note. Returns whether the note still exists. */
+  appendText(id: string, piece: string): boolean {
+    const content = this.textOf(id);
+    if (content) this.#edit(() => content.insert(content.length, piece));
+    return content !== null;
+  }
+
+  /** Writes over the characters at a position, as one undo step. */
+  replaceText(id: string, at: number, characters: string): void {
+    const content = this.textOf(id);
+    if (!content) return;
+    this.checkpoint();
+    this.#edit(() => {
+      content.delete(at, characters.length);
+      content.insert(at, characters);
+    });
+    this.checkpoint();
+  }
+
+  /** Makes room for content without an undo step of its own. */
+  growTo(id: string, h: number): void {
+    this.#transient(() => this.#patch(id, { h }));
+  }
+
+  // Spreadsheets
+
+  /** Switches a note between text and spreadsheet, carrying its content over. */
+  setNoteView(id: string, view: 'text' | 'sheet'): void {
+    const note = this.get(id);
+    const entry = this.#items.get(id);
+    if (note?.type !== 'note' || !entry || note.view === view) return;
+    this.#edit(() => {
+      if (view === 'sheet' && note.text.trim()) {
+        const { cells, rows, columns } = gridFrom(tableFromText(note.text));
+        entry.set('cells', new Y.Map(Object.entries(cells)));
+        entry.set('rows', Math.max(rows, note.rows));
+        entry.set('columns', Math.max(columns, note.columns));
+      } else if (view === 'text') {
+        const table = toMarkdownTable(tableOf(note.cells, (ref) => note.cells[ref] ?? ''));
+        const text = this.textOf(id);
+        text?.delete(0, text.length);
+        text?.insert(0, table);
+      }
+      entry.set('view', view);
+    });
+  }
+
+  /** Writes cells; an empty string clears one. */
+  setCells(id: string, changes: Cells): void {
+    const entry = this.#items.get(id);
+    if (!entry) return;
+    this.#edit(() => {
+      let cells = entry.get('cells');
+      if (!(cells instanceof Y.Map)) {
+        cells = new Y.Map<unknown>();
+        entry.set('cells', cells);
+      }
+      const map = cells as Y.Map<unknown>;
+      for (const [ref, value] of Object.entries(changes)) {
+        if (value === '') map.delete(ref);
+        else if (map.get(ref) !== value) map.set(ref, value);
+      }
+    });
+  }
+
+  setGridSize(id: string, size: { rows?: number; columns?: number; w?: number; h?: number }): void {
+    const entry = this.#items.get(id);
+    if (!entry) return;
+    this.#edit(() => {
+      for (const [key, value] of Object.entries(size)) {
+        if (value !== undefined && entry.get(key) !== value) entry.set(key, value);
+      }
+    });
   }
 
   restack(ids: Iterable<string>, to: 'front' | 'back'): void {
@@ -129,14 +446,14 @@ export class Board {
   }
 
   setPlayback(id: string, playback: Playback): void {
-    this.doc.transact(() => this.#items.get(id)?.set('playback', playback), TRANSIENT);
+    this.#transient(() => this.#items.get(id)?.set('playback', playback));
   }
 
   setModelView(id: string, view: { yaw: number; pitch: number; distance: number }): void {
-    this.doc.transact(() => {
+    this.#transient(() => {
       const entry = this.#items.get(id);
       if (entry) for (const [key, value] of Object.entries(view)) entry.set(key, value);
-    }, TRANSIENT);
+    });
   }
 
   /** Makes the next change a separate undo step. */
@@ -148,11 +465,16 @@ export class Board {
     this.doc.transact(change, LOCAL);
   }
 
+  #transient(change: () => void): void {
+    this.doc.transact(change, TRANSIENT);
+  }
+
   #insert(id: string, fields: Record<string, unknown>): void {
     const entry = new Y.Map<unknown>();
-    for (const [key, value] of Object.entries(fields)) {
-      entry.set(key, key === 'text' ? new Y.Text(String(value)) : value);
-    }
+    for (const [key, value] of Object.entries(fields)) entry.set(key, shared(key, value));
+    // Made up front: two people adding a label at once would lose one of them.
+    if (fields.type === 'shape' && !('text' in fields)) entry.set('text', new Y.Text());
+    if (fields.type === 'note' && !('cells' in fields)) entry.set('cells', new Y.Map());
     this.#items.set(id, entry);
   }
 
@@ -173,8 +495,22 @@ export class Board {
   }
 
   #stack(): number[] {
-    return this.ids().map((id) => this.get(id)?.z ?? 0);
+    return [...this.#items.values()].map((entry) => {
+      const z = entry instanceof Y.Map ? entry.get('z') : 0;
+      return typeof z === 'number' && Math.abs(z) < 1e9 ? z : 0;
+    });
   }
+}
+
+/** Text and cells are stored so that several people can edit them at once. */
+function shared(key: string, value: unknown): unknown {
+  if (key === 'text') return new Y.Text(String(value));
+  if (key === 'cells') return new Y.Map(Object.entries(value as Cells));
+  return value;
+}
+
+export function bySlot(a: FileLike, b: FileLike): number {
+  return a.slot - b.slot || (a.id < b.id ? -1 : 1);
 }
 
 /** Stacking order. Ids break ties so everyone sees the same order. */

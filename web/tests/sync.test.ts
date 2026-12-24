@@ -120,6 +120,8 @@ describe('presence', () => {
     view: { x: 0, y: 0, zoom: 1 },
     selection: [],
     editing: null,
+    cell: null,
+    screen: null,
     voice: null,
   });
   const person = (network: Network, id: string) => {

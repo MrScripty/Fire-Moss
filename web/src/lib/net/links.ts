@@ -17,6 +17,20 @@ const BUFFER_HIGH = 1024 * 1024;
 const BUFFER_LOW = 256 * 1024;
 const TRANSFER_STALL_MS = 15_000;
 
+/**
+ * What each side can send, in the order every first offer lists it. Agreeing on
+ * all of it up front means that starting to talk or share needs no new offer.
+ */
+const LANES = [
+  { lane: 'voice', kind: 'audio' },
+  { lane: 'screen', kind: 'video' },
+  { lane: 'screen-sound', kind: 'audio' },
+] as const;
+export type Lane = (typeof LANES)[number]['lane'];
+
+/** Enough for readable text at full HD without filling a home connection. */
+const SCREEN_BITRATE = 2_500_000;
+
 const enum Part {
   Data = 0,
   End = 1,
@@ -39,13 +53,10 @@ class PeerLink {
   #channel: RTCDataChannel;
   #sendSignal: (signal: Signal) => void;
   #source: AssetSource;
-  /**
-   * One side makes every offer, so offers never collide. Its first offer
-   * already includes audio, so joining the voice chat needs no new one.
-   */
+  /** One side makes every offer, so offers never collide. */
   #offers: boolean;
-  #audio: RTCRtpSender | null = null;
-  #audioTrack: MediaStreamTrack | null = null;
+  #senders = new Map<Lane, RTCRtpSender>();
+  #outgoing = new Map<Lane, MediaStreamTrack | null>();
   #restartTimer: ReturnType<typeof setTimeout> | undefined;
   #transfers = new Map<number, Transfer>();
   #nextTransfer = 0;
@@ -57,7 +68,7 @@ class PeerLink {
     signal: (signal: Signal) => void;
     source: AssetSource;
     onState: () => void;
-    onTrack: (track: MediaStreamTrack) => void;
+    onTrack: (lane: Lane, track: MediaStreamTrack) => void;
   }) {
     this.#offers = options.offers;
     this.#sendSignal = options.signal;
@@ -69,7 +80,10 @@ class PeerLink {
     this.#pc.onicecandidate = ({ candidate }) => {
       if (candidate) this.#sendSignal({ kind: 'candidate', candidate: candidate.toJSON() });
     };
-    this.#pc.ontrack = ({ track }) => options.onTrack(track);
+    this.#pc.ontrack = ({ track, transceiver }) => {
+      const lane = LANES[this.#pc.getTransceivers().indexOf(transceiver)];
+      if (lane?.kind === track.kind) options.onTrack(lane.lane, track);
+    };
     this.#pc.onconnectionstatechange = () => {
       if (this.#pc.connectionState === 'failed') this.#scheduleRestart();
       options.onState();
@@ -86,7 +100,9 @@ class PeerLink {
     this.#channel.onmessage = ({ data }) => this.#onChannelMessage(data);
 
     if (this.#offers) {
-      this.#audio = this.#pc.addTransceiver('audio', { direction: 'sendrecv' }).sender;
+      for (const { lane, kind } of LANES) {
+        this.#senders.set(lane, this.#pc.addTransceiver(kind, { direction: 'sendrecv' }).sender);
+      }
       this.#pc.onnegotiationneeded = () => void this.#offer();
     }
   }
@@ -96,16 +112,22 @@ class PeerLink {
   }
 
   /** Sends `track` to the peer, or nothing when it is null. */
-  setAudio(track: MediaStreamTrack | null): void {
-    if (track === this.#audioTrack) return;
-    this.#audioTrack = track;
-    this.#applyAudio();
+  setTrack(lane: Lane, track: MediaStreamTrack | null): void {
+    if (track === (this.#outgoing.get(lane) ?? null)) return;
+    this.#outgoing.set(lane, track);
+    void this.#applyTrack(lane);
   }
 
-  #applyAudio(): void {
-    this.#audio?.replaceTrack(this.#audioTrack).catch((error) => {
-      if (!this.#closed) console.warn('Could not switch the voice track', error);
-    });
+  async #applyTrack(lane: Lane): Promise<void> {
+    const sender = this.#senders.get(lane);
+    if (!sender) return;
+    try {
+      const track = this.#outgoing.get(lane) ?? null;
+      await sender.replaceTrack(track);
+      if (track && lane === 'screen') await limitBitrate(sender);
+    } catch (error) {
+      if (!this.#closed) console.warn(`Could not switch the ${lane} track`, error);
+    }
   }
 
   async #offer(): Promise<void> {
@@ -133,22 +155,22 @@ class PeerLink {
       if ((signal.type === 'offer') === this.#offers) return;
       await this.#pc.setRemoteDescription({ type: signal.type, sdp: signal.sdp });
       if (signal.type === 'offer') await this.#answer();
+      else await this.#applyTrack('screen');
     } catch (error) {
       if (!this.#closed) console.warn('Direct connection signalling failed', error);
     }
   }
 
   async #answer(): Promise<void> {
-    const audio = this.#pc
-      .getTransceivers()
-      .find((transceiver) => transceiver.receiver.track.kind === 'audio');
-    if (audio) {
-      audio.direction = 'sendrecv';
-      this.#audio = audio.sender;
-      this.#applyAudio();
-    }
+    this.#pc.getTransceivers().forEach((transceiver, index) => {
+      const lane = LANES[index];
+      if (lane?.kind !== transceiver.receiver.track.kind) return;
+      transceiver.direction = 'sendrecv';
+      this.#senders.set(lane.lane, transceiver.sender);
+    });
     await this.#pc.setLocalDescription();
     this.#sendDescription();
+    await Promise.all(LANES.map(({ lane }) => this.#applyTrack(lane)));
   }
 
   #scheduleRestart(): void {
@@ -294,10 +316,19 @@ class PeerLink {
   }
 }
 
+/** Only possible once a connection has been agreed on. */
+async function limitBitrate(sender: RTCRtpSender): Promise<void> {
+  const parameters = sender.getParameters();
+  if (!parameters.encodings?.length) return;
+  for (const encoding of parameters.encodings) encoding.maxBitrate = SCREEN_BITRATE;
+  parameters.degradationPreference = 'maintain-resolution';
+  await sender.setParameters(parameters);
+}
+
 export type LinkEvents = {
   /** A link connected, disconnected, or was created or removed. */
   change: [peer: string];
-  track: [peer: string, track: MediaStreamTrack];
+  track: [peer: string, lane: Lane, track: MediaStreamTrack];
 };
 
 export class Links extends Emitter<LinkEvents> {
@@ -315,7 +346,7 @@ export class Links extends Emitter<LinkEvents> {
           signal: (signal) => session.sendControl({ t: 'rtc', signal }, peer),
           source,
           onState: () => this.emit('change', peer),
-          onTrack: (track) => this.emit('track', peer, track),
+          onTrack: (lane, track) => this.emit('track', peer, lane, track),
         });
         this.#links.set(peer, link);
         this.emit('change', peer);
@@ -334,8 +365,8 @@ export class Links extends Emitter<LinkEvents> {
   }
 
   /** Sends `track` to the peer over their direct link, once there is one. */
-  setAudio(peer: string, track: MediaStreamTrack | null): void {
-    this.#links.get(peer)?.setAudio(track);
+  setTrack(peer: string, lane: Lane, track: MediaStreamTrack | null): void {
+    this.#links.get(peer)?.setTrack(lane, track);
   }
 
   /** Asks each directly connected peer in turn. The caller verifies the data. */

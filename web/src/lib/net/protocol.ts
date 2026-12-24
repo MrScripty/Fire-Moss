@@ -12,6 +12,7 @@ const enum Kind {
   SyncUpdate = 1,
   Presence = 2,
   Control = 3,
+  ScreenFrame = 4,
 }
 
 export type Signal =
@@ -22,13 +23,17 @@ export type Control =
   | { t: 'rtc'; signal: Signal }
   /** A chunk of a stroke that is still being drawn. */
   | { t: 'stroke'; id: string; color: string; size: number; points: number[] }
-  | { t: 'stroke-end'; id: string };
+  | { t: 'stroke-end'; id: string }
+  /** The last screen picture was shown, so the next one may be sent. */
+  | { t: 'frame-shown' };
 
 export type Message =
   | { kind: 'sync-state'; data: Uint8Array }
   | { kind: 'sync-update'; data: Uint8Array }
   | { kind: 'presence'; data: Uint8Array }
-  | { kind: 'control'; control: Control };
+  | { kind: 'control'; control: Control }
+  /** One JPEG picture of a shared screen, for peers without a direct link. */
+  | { kind: 'screen-frame'; data: Uint8Array };
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -50,6 +55,8 @@ export function encodeMessage(message: Message): Uint8Array {
       return tagged(Kind.Presence, message.data);
     case 'control':
       return tagged(Kind.Control, encoder.encode(JSON.stringify(message.control)));
+    case 'screen-frame':
+      return tagged(Kind.ScreenFrame, message.data);
   }
 }
 
@@ -67,6 +74,8 @@ export function decodeMessage(bytes: Uint8Array): Message | null {
       const control = decodeControl(data);
       return control && { kind: 'control', control };
     }
+    case Kind.ScreenFrame:
+      return data.length <= MAX_SCREEN_FRAME ? { kind: 'screen-frame', data } : null;
     default:
       return null;
   }
@@ -74,6 +83,7 @@ export function decodeMessage(bytes: Uint8Array): Message | null {
 
 const MAX_SDP = 100_000;
 export const MAX_STROKE_CHUNK = 3000;
+export const MAX_SCREEN_FRAME = 2 * 1024 * 1024;
 
 function decodeControl(data: Uint8Array): Control | null {
   let value: unknown;
@@ -100,6 +110,8 @@ function decodeControl(data: Uint8Array): Control | null {
       const id = text(value.id, 64);
       return id ? { t: 'stroke-end', id } : null;
     }
+    case 'frame-shown':
+      return { t: 'frame-shown' };
     default:
       return null;
   }

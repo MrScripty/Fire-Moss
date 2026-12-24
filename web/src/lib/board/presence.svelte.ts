@@ -36,8 +36,12 @@ export interface Presence {
   pointer: { x: number; y: number } | null;
   view: View;
   selection: string[];
-  /** The note being edited. */
+  /** The item whose content is being used, such as a note. */
   editing: string | null;
+  /** The spreadsheet cell being edited, within `editing`. */
+  cell: string | null;
+  /** The item that shows this person's screen, while they share it. */
+  screen: string | null;
   /** null when not in the voice chat. */
   voice: { muted: boolean } | null;
 }
@@ -86,6 +90,8 @@ export function decodePresence(state: unknown): Presence | null {
     view: { x, y, zoom },
     selection,
     editing: text(state.editing, 64),
+    cell: text(state.cell, 8),
+    screen: text(state.screen, 64),
     voice: isRecord(state.voice) ? { muted: state.voice.muted === true } : null,
   };
 }

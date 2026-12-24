@@ -12,7 +12,10 @@
   let canvas: HTMLCanvasElement | undefined = $state();
   let scene = $state.raw<ModelScene | null>(null);
   let failed = $state(false);
-  const active = $derived(workspace.active === item.id);
+  const active = $derived(
+    workspace.active !== null &&
+      (workspace.active === item.id || workspace.active === item.gallery),
+  );
   const file = $derived.by(() => {
     const state = workspace.assets.states.get(item.asset);
     return state?.status === 'ready' ? state.blob : null;

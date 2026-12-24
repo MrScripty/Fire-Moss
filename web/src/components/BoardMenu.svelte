@@ -2,6 +2,7 @@
   import { getWorkspace } from '../lib/context';
   import { savedRelayUrl, saveRelayUrl } from '../lib/net/settings';
   import { COLORS } from '../lib/board/presence.svelte';
+  import { fileName, saveBlob } from '../lib/save';
   import { saveProfile } from '../lib/storage';
   import { messageOf } from '../lib/workspace.svelte';
 
@@ -42,12 +43,7 @@
     saving = true;
     try {
       const { file, missing } = await workspace.backup();
-      const url = URL.createObjectURL(file);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${workspace.title.replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'board'}.firemoss`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      saveBlob(file, `${fileName(workspace.title) || 'board'}.firemoss`);
       if (missing > 0) {
         workspace.notify(`${missing} files had not loaded yet and are not in the copy`, 'error');
       }

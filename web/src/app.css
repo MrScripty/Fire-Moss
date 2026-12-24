@@ -121,7 +121,8 @@ button:disabled {
   background: var(--lichen-deep);
 }
 
-.icon-button[aria-pressed='true'] {
+.icon-button[aria-pressed='true'],
+.icon-button[aria-pressed='true']:hover {
   background: var(--ink);
   color: var(--lichen);
 }

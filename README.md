@@ -6,15 +6,18 @@ account, and no copy of your board anywhere but in the browsers of the people wh
 
 On a board you can:
 
-- write notes together, with several people typing in the same note at once
-- draw freehand, and add rectangles, ellipses, lines and arrows
+- write notes together in Markdown, with several people typing in the same note at once
+- turn a note into a spreadsheet with formulas, and back
+- draw freehand, and build diagrams from labelled shapes and arrows that stay connected
 - drop in pictures, audio (MP3 and others), video, 3D models (`.glb`, `.stl`, `.obj`) and any other file
+- drag files of one kind onto each other to collect them in a gallery
+- save any file, or all of them at once, to your computer
 - play audio and video in step, and turn a 3D model for everyone
-- talk in the built-in voice chat
+- share your screen, and talk in the built-in voice chat
+- generate text, pictures and speech with [Pumas Library](#generating-with-pumas-library) on your own computer
 - see everyone's cursor and selection, and follow someone around
 
-Once GitHub Pages is enabled for this repository (see [Publishing](#publishing)), the app is served at
-<https://mrscripty.github.io/Fire-Moss/>.
+The app is served at <https://mrscripty.github.io/Fire-Moss/>.
 
 ## Using it
 
@@ -31,12 +34,41 @@ around. Changes made apart are merged when people meet again. Two things follow 
 
 | Limit | |
 | --- | --- |
-| People on a board at once | 32 other people; voice sends one stream per person, so expect fewer to be comfortable |
+| People on a board at once | 32 other people; voice and shared screens send one stream per person, so expect fewer to be comfortable |
 | File size | 100 MB |
+| Spreadsheets | 26 columns and 200 rows |
+| Shared screens | A few pictures per second, without sound, for people who cannot be reached directly. Phone browsers can watch but not share |
 | Browsers | Tested in Chromium and Firefox. Safari has not been tried |
 
 Double-click writes a note, the wheel pans, Ctrl+wheel zooms and holding space drags the board. Hover
 over a tool to see its key.
+
+- **Diagrams:** drag from a green dot beside a shape to pull out an arrow. Let go on another item to
+  connect them, or on an empty spot to add the next shape. Double-click a shape or arrow to label it.
+- **Galleries:** drop a file onto another of the same kind. Hold Alt to only move it.
+- **Spreadsheets:** start a cell with `=`, as in `=SUM(B2:B9)`. Clicking or dragging over cells while
+  typing a formula fills in their names. There are functions for totals (`SUM`, `AVERAGE`, `MIN`,
+  `MAX`, `COUNT`, `COUNTA`, `MEDIAN`, `STDEV`, `PRODUCT`), conditions (`IF`, `IFERROR`, `AND`, `OR`,
+  `NOT`, `SUMIF`, `COUNTIF`), rounding and maths (`ROUND`, `ROUNDUP`, `ROUNDDOWN`, `INT`, `ABS`, `SQRT`,
+  `POWER`, `MOD`, `PI`) and text (`CONCAT`, `LEN`, `UPPER`, `LOWER`, `TRIM`).
+
+## Generating with Pumas Library
+
+Someone who runs [Pumas Library](https://github.com/MrScripty/Pumas-Library) can use its models from a
+board. Prompts go to their own computer only; what comes out is added to the board for everyone.
+
+Pumas refuses requests from websites, so a small helper passes them along. It only listens on your
+computer, only accepts the Fire Moss website, and only reaches the routes that list models and generate
+content. It needs Python 3.9 or later and nothing else.
+
+1. Start Pumas Library and load a model.
+2. Choose **Generate with Pumas** in the toolbar, and download the helper from there.
+3. Run `python3 pumas-bridge.py` (on Windows, `py pumas-bridge.py`), and leave it running.
+4. Choose **Connect to Pumas**. Chrome and Firefox ask whether the site may reach apps on your
+   computer; allow it.
+
+If you serve Fire Moss from another address, add `--allow-origin https://your.address`. Speech needs a
+version of Pumas Library later than 0.8.2.
 
 ## What passes through other people's computers
 
@@ -50,7 +82,7 @@ that, none of which can read a board:
 | Google and Cloudflare STUN | Setting up direct connections | Your IP address |
 | GitHub Pages | Serving the app | An ordinary page visit. The invite is in the part of the URL that browsers do not send |
 
-Voice and files go directly between browsers when the networks allow it, which means that **people on
+Voice, shared screens and files go directly between browsers when the networks allow it, which means that **people on
 a board can learn each other's IP address**. Hover over
 someone's circle in the top bar to see whether they are connected directly or through a relay.
 
@@ -76,6 +108,7 @@ Open the printed address in two different browsers, or one normal and one privat
 | `cargo test --workspace` | Network tests with real iroh endpoints on this machine |
 | `npm --prefix web run check` | Type checks |
 | `npm --prefix web test` | Unit tests |
+| `npm --prefix web run test:bridge` | Tests of the Pumas helper |
 | `npm --prefix web run build && npm --prefix web run test:e2e` | Several real browsers sharing boards through a local relay. Run `npx playwright install chromium firefox` in `web/` first |
 | `cargo run -p fire-moss-xtask -- hooks` | Optional: has git check formatting on commit, and types and tests on push |
 
@@ -91,8 +124,12 @@ Opening the app with `?relay=http://localhost:3340/` uses only that relay and no
 | `web/src/lib` | Board document, sync, presence, voice, storage. No interface code |
 | `web/src/items` | How each kind of item looks and behaves |
 | `web/src/components` | The board, toolbars, dialogs and start page |
+| `web/public/pumas-bridge.py` | The helper between the website and Pumas Library |
 
-Why it is built this way is recorded in [docs/decisions](docs/decisions/0001-peer-to-peer-in-the-browser.md).
+Why it is built this way is recorded in `docs/decisions`:
+[peer to peer in the browser](docs/decisions/0001-peer-to-peer-in-the-browser.md),
+[content on the board](docs/decisions/0002-content-on-the-board.md) and
+[reaching Pumas Library](docs/decisions/0003-reaching-pumas-library.md).
 
 ### Publishing
 

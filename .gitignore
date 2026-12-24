@@ -17,3 +17,4 @@ node_modules/
 # Local configuration
 .env
 .env.*
+__pycache__/

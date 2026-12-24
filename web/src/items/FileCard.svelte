@@ -1,12 +1,10 @@
 <script lang="ts">
-  import Icon from '../components/Icon.svelte';
   import type { FileItem } from '../lib/board/items';
-  import { getWorkspace } from '../lib/context';
   import { formatBytes } from '../lib/format';
   import AssetGate from './AssetGate.svelte';
+  import SaveButton from './SaveButton.svelte';
 
   const { item }: { item: FileItem } = $props();
-  const { assets } = getWorkspace();
 </script>
 
 <AssetGate asset={item.asset} bytes={item.bytes} name={item.name}>
@@ -16,16 +14,7 @@
         <strong>{item.name}</strong>
         <span>{formatBytes(item.bytes)}</span>
       </div>
-      <!-- The generic type and `download` stop the file from ever running as a page. -->
-      <a
-        class="icon-button"
-        data-interactive
-        href={assets.url(item.asset, 'application/octet-stream')}
-        download={item.name}
-        aria-label="Download {item.name}"
-      >
-        <Icon name="download" />
-      </a>
+      <SaveButton {item} />
     </div>
   {/snippet}
 </AssetGate>
@@ -58,9 +47,5 @@
   span {
     font-size: 13px;
     color: var(--ink-soft);
-  }
-
-  a {
-    color: inherit;
   }
 </style>

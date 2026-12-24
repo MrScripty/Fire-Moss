@@ -1,41 +1,30 @@
 <script lang="ts">
-  import { INKS } from './ink';
-  import { TONES, type Item } from '../lib/board/items';
+  import { endsOf } from '../lib/board/diagram';
+  import { isBox, isLine, type Item } from '../lib/board/items';
   import { boundsOf, type Rect } from '../lib/canvas/geometry';
   import { getWorkspace } from '../lib/context';
-  import Icon from './Icon.svelte';
 
+  /** The item that a line being drawn would hold on to. */
+  const { target }: { target: string | null } = $props();
   const workspace = getWorkspace();
-  const { board, camera, items, people, selection } = workspace;
-  const BAR_HEIGHT = 58;
+  const { camera, items, people, selection } = workspace;
 
   const chosen = $derived(
     [...selection].map((id) => items.get(id)).filter((item): item is Item => item !== undefined),
   );
   const only = $derived(chosen.length === 1 ? chosen[0] : undefined);
+  const line = $derived(only && isLine(only) ? only : null);
   const frame = $derived.by(() => {
     const bounds = boundsOf(chosen);
     return bounds && toScreen(bounds);
   });
-  const allNotes = $derived(chosen.length > 0 && chosen.every((item) => item.type === 'note'));
-  const allInk = $derived(
-    chosen.length > 0 && chosen.every((item) => item.type === 'stroke' || item.type === 'shape'),
-  );
-  const download = $derived.by(() => {
-    if (!only || !('asset' in only)) return null;
-    const url = workspace.assets.url(only.asset, 'application/octet-stream');
-    return url && { url, name: only.name };
+  const ends = $derived.by(() => {
+    if (!line || !frame) return null;
+    const { flipX, flipY } = line;
+    return endsOf({ x: 0, y: 0, w: frame.w, h: frame.h, flipX, flipY });
   });
-  /** Below the frame when there is no room above it. */
-  const barTop = $derived.by(() => {
-    if (!frame) return 0;
-    const above = frame.y - BAR_HEIGHT;
-    const below = Math.min(frame.y + frame.h + 14, camera.height - BAR_HEIGHT * 2.4);
-    return above > 66 ? above : below;
-  });
-  const barLeft = $derived(
-    frame ? Math.min(Math.max(frame.x + frame.w / 2, 190), Math.max(190, camera.width - 190)) : 0,
-  );
+  const canBranch = $derived(only !== undefined && (isBox(only) || only.type === 'note'));
+  const joining = $derived(workspace.dropTarget ? items.get(workspace.dropTarget) : undefined);
 
   function toScreen(rect: Rect): Rect {
     return {
@@ -45,22 +34,15 @@
       h: rect.h * camera.zoom,
     };
   }
-
-  function patchAll(
-    patch: Parameters<typeof board.update>[0] extends Iterable<[string, infer P]> ? P : never,
-  ) {
-    board.checkpoint();
-    board.update(chosen.map((item) => [item.id, patch]));
-  }
 </script>
 
 {#each people.others as [peer, person] (peer)}
   {#each person.selection as id (id)}
-    {@render remote(items.get(id), person.user.color)}
+    {@render outlineOf(items.get(id), person.user.color)}
   {/each}
 {/each}
 
-{#snippet remote(item: Item | undefined, color: string)}
+{#snippet outlineOf(item: Item | undefined, color: string)}
   {#if item}
     {@render outline(toScreen(item), color)}
   {/if}
@@ -82,86 +64,56 @@
   {/each}
 {/if}
 
+{@render outlineOf(target ? items.get(target) : undefined, 'var(--moss)')}
+
+{#if joining}
+  {const rect = $derived(toScreen(joining))}
+  <div
+    class="joining"
+    style:transform="translate({rect.x}px, {rect.y}px)"
+    style:width="{rect.w}px"
+    style:height="{rect.h}px"
+  >
+    <span role="status">
+      {joining.type === 'gallery' ? 'Release to add to this gallery' : 'Release to make a gallery'}
+    </span>
+  </div>
+{/if}
+
 {#if frame}
   <div
-    class={['frame', { editing: workspace.active !== null }]}
+    class={['frame', { bare: line !== null }]}
     style:transform="translate({frame.x}px, {frame.y}px)"
     style:width="{frame.w}px"
     style:height="{frame.h}px"
   >
-    {#if only && workspace.active === null}
-      {#each ['nw', 'ne', 'sw', 'se'] as corner (corner)}
-        <div class="corner {corner}" data-corner={corner}></div>
-      {/each}
+    {#if workspace.active === null}
+      {#if ends}
+        {#each ['from', 'to'] as const as end (end)}
+          <div
+            class="handle end"
+            data-end={end}
+            style:left="{ends[end].x}px"
+            style:top="{ends[end].y}px"
+          ></div>
+        {/each}
+      {:else if only}
+        {#each ['nw', 'ne', 'sw', 'se'] as corner (corner)}
+          <div class="handle {corner}" data-corner={corner}></div>
+        {/each}
+        {#if canBranch}
+          {#each ['top', 'right', 'bottom', 'left'] as side (side)}
+            <div class="branch {side}" data-branch={side}></div>
+          {/each}
+        {/if}
+      {/if}
     {/if}
-  </div>
-
-  <div
-    class="bar panel"
-    role="toolbar"
-    aria-label="Selected items"
-    data-interactive
-    style:transform="translate({barLeft}px, {barTop}px) translateX(-50%)"
-  >
-    {#if allNotes}
-      {#each TONES as tone (tone)}
-        <button
-          class="swatch {tone}"
-          aria-label="{tone === 'clear' ? 'No' : tone[0]?.toUpperCase() + tone.slice(1)} background"
-          aria-pressed={chosen.every((item) => item.type === 'note' && item.tone === tone)}
-          onclick={() => patchAll({ tone })}
-        ></button>
-      {/each}
-      <span class="gap"></span>
-    {:else if allInk}
-      {#each INKS as ink (ink.color)}
-        <button
-          class="swatch"
-          style:background={ink.color}
-          aria-label="{ink.name} ink"
-          aria-pressed={chosen.every((item) => 'color' in item && item.color === ink.color)}
-          onclick={() => patchAll({ color: ink.color })}
-        ></button>
-      {/each}
-      <span class="gap"></span>
-    {/if}
-    {#if download}
-      <a class="icon-button" href={download.url} download={download.name} aria-label="Download">
-        <Icon name="download" />
-      </a>
-    {/if}
-    <button
-      class="icon-button"
-      aria-label="Duplicate"
-      onclick={() => {
-        board.checkpoint();
-        workspace.select(board.duplicate([...selection], 24));
-      }}
-    >
-      <Icon name="copy" />
-    </button>
-    <button
-      class="icon-button"
-      aria-label="Bring to front"
-      onclick={() => board.restack(selection, 'front')}
-    >
-      <Icon name="front" />
-    </button>
-    <button
-      class="icon-button"
-      aria-label="Send to back"
-      onclick={() => board.restack(selection, 'back')}
-    >
-      <Icon name="back" />
-    </button>
-    <button class="icon-button" aria-label="Delete" onclick={() => workspace.removeSelected()}>
-      <Icon name="trash" />
-    </button>
   </div>
 {/if}
 
 <style>
   .outline,
+  .joining,
   .frame {
     position: absolute;
     left: 0;
@@ -175,13 +127,35 @@
     border-radius: 2px;
   }
 
+  .joining {
+    display: grid;
+    place-items: center;
+    border: 3px solid var(--moss);
+    border-radius: 10px;
+    background: rgb(53 107 53 / 22%);
+  }
+
+  .joining span {
+    padding: 5px 12px;
+    border-radius: 8px;
+    background: var(--moss);
+    color: #fff;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
   .frame {
     outline: 2px solid var(--seta);
     outline-offset: 2px;
     border-radius: 2px;
   }
 
-  .corner {
+  .frame.bare {
+    outline: none;
+  }
+
+  .handle,
+  .branch {
     position: absolute;
     width: 26px;
     height: 26px;
@@ -190,13 +164,18 @@
     touch-action: none;
   }
 
-  .corner::after {
+  .handle::after,
+  .branch::after {
     content: '';
     position: absolute;
     inset: 7px;
     border: 2px solid var(--seta);
     border-radius: 50%;
     background: #fff;
+  }
+
+  .end {
+    cursor: move;
   }
 
   .nw {
@@ -220,56 +199,29 @@
     cursor: nwse-resize;
   }
 
-  .bar {
-    position: absolute;
-    left: 0;
-    top: 0;
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    padding: 4px;
-    cursor: default;
+  .branch {
+    left: 50%;
+    top: 50%;
+    cursor: crosshair;
   }
 
-  .bar a {
-    color: inherit;
+  .branch::after {
+    inset: 8px;
+    border-color: #fff;
+    background: var(--moss);
+    box-shadow: 0 0 0 1px var(--moss);
   }
 
-  .swatch {
-    width: 26px;
-    height: 26px;
-    margin: 0 3px;
-    flex: none;
-    border: 1.5px solid rgb(23 37 28 / 25%);
-    border-radius: 50%;
+  .top {
+    top: -22px;
   }
-
-  .swatch[aria-pressed='true'] {
-    box-shadow:
-      0 0 0 2px var(--lichen),
-      0 0 0 4px var(--ink);
+  .bottom {
+    top: calc(100% + 22px);
   }
-
-  .paper {
-    background: var(--tone-paper);
+  .left {
+    left: -22px;
   }
-  .moss {
-    background: var(--tone-moss);
-  }
-  .ember {
-    background: var(--tone-ember);
-  }
-  .sky {
-    background: var(--tone-sky);
-  }
-  .sun {
-    background: var(--tone-sun);
-  }
-  .clear {
-    background: linear-gradient(135deg, #fff 46%, var(--seta) 46% 54%, #fff 54%);
-  }
-
-  .gap {
-    width: 8px;
+  .right {
+    left: calc(100% + 22px);
   }
 </style>

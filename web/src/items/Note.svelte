@@ -1,35 +1,79 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import type { NoteItem } from '../lib/board/items';
   import { getWorkspace } from '../lib/context';
-  import NoteEditor from './NoteEditor.svelte';
+  import { renderMarkdown, toggleTask } from '../lib/markdown/render';
+  import SheetGrid from './SheetGrid.svelte';
+  import TextEditor from './TextEditor.svelte';
 
   const { item }: { item: NoteItem } = $props();
   const workspace = getWorkspace();
   const PADDING = 14;
 
+  let content: HTMLElement | undefined = $state();
+  const isSheet = $derived(item.view === 'sheet');
   const editable = $derived(workspace.active === item.id);
   const watched = $derived(
     [...workspace.people.others.values()].some((person) => person.editing === item.id),
   );
-  const text = $derived(editable || watched ? workspace.board.noteText(item.id) : null);
+  const text = $derived(!isSheet && (editable || watched) ? workspace.board.textOf(item.id) : null);
+  const html = $derived(text || isSheet ? '' : renderMarkdown(item.text));
 
   function grow(contentHeight: number) {
     const needed = Math.ceil(contentHeight + PADDING * 2);
     if (needed > item.h) workspace.board.update([[item.id, { h: needed }]]);
   }
+
+  /** Headings and lists are taller than what was typed to make them. */
+  let written = false;
+  $effect(() => {
+    if (editable && !isSheet) written = true;
+    const shown = html;
+    if (!shown || (!written && workspace.writing !== item.id)) return;
+    written = false;
+    void tick().then(() => {
+      if (!content) return;
+      const needed = Math.ceil(content.scrollHeight + PADDING * 2);
+      if (needed > item.h) workspace.board.growTo(item.id, needed);
+    });
+  });
+
+  /** Ticks a box in the note's text, where the checkbox came from. */
+  function onclick(event: MouseEvent) {
+    const box = event.target;
+    if (!(box instanceof HTMLInputElement) || !box.dataset.line) return;
+    // The new text draws the box again.
+    event.preventDefault();
+    const change = toggleTask(item.text, Number(box.dataset.line));
+    if (change) workspace.board.replaceText(item.id, change.at, change.mark);
+  }
 </script>
 
 <div
-  class="note {item.tone}"
-  style:padding="{PADDING}px"
+  class={['note', item.tone, { sheet: isSheet }]}
+  style:padding={isSheet ? null : `${PADDING}px`}
   data-interactive={editable ? '' : undefined}
 >
-  {#if text}
-    <NoteEditor {text} {editable} onHeight={grow} />
+  {#if isSheet}
+    <SheetGrid {item} active={editable} />
+  {:else if text}
+    <TextEditor
+      {text}
+      {editable}
+      label="Note text"
+      hint="Write something"
+      isMarkdown
+      onHeight={grow}
+    />
   {:else if item.text}
-    <div class="text">{item.text}</div>
+    <!-- Clicks only matter on the checkboxes, which take keys by themselves. -->
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="text" bind:this={content} {onclick}>
+      <!-- eslint-disable-next-line svelte/no-at-html-tags -- escaped by renderMarkdown -->
+      {@html html}
+    </div>
   {:else}
-    <div class="text empty">Double-click to write</div>
+    <div class="empty">Double-click to write</div>
   {/if}
 </div>
 
@@ -46,8 +90,110 @@
   .text {
     height: 100%;
     overflow: hidden;
-    white-space: break-spaces;
     overflow-wrap: anywhere;
+  }
+
+  .text > :global(:first-child) {
+    margin-top: 0;
+  }
+
+  .text > :global(:last-child) {
+    margin-bottom: 0;
+  }
+
+  .text :global(:is(p, ul, ol, pre, blockquote, table, hr)) {
+    margin: 0 0 0.6em;
+  }
+
+  .text :global(:is(h1, h2, h3, h4, h5, h6)) {
+    margin: 0.7em 0 0.3em;
+    line-height: 1.2;
+    font-weight: 700;
+  }
+
+  .text :global(h1) {
+    font-size: 1.7em;
+  }
+  .text :global(h2) {
+    font-size: 1.35em;
+  }
+  .text :global(h3) {
+    font-size: 1.12em;
+  }
+  .text :global(:is(h4, h5, h6)) {
+    font-size: 1em;
+  }
+
+  .text :global(:is(ul, ol)) {
+    padding-left: 1.5em;
+  }
+
+  .text :global(li > :is(ul, ol)) {
+    margin-bottom: 0;
+  }
+
+  .text :global(li > p) {
+    margin-bottom: 0.2em;
+  }
+
+  .text :global(.task) {
+    list-style: none;
+  }
+
+  .text :global(.task input) {
+    width: 16px;
+    height: 16px;
+    margin: 0 7px 0 -23px;
+    vertical-align: -2px;
+    accent-color: var(--moss);
+    cursor: pointer;
+  }
+
+  .text :global(a) {
+    color: var(--seta-deep);
+  }
+
+  .text :global(blockquote) {
+    padding-left: 12px;
+    border-left: 3px solid rgb(23 37 28 / 25%);
+  }
+
+  .text :global(:is(code, pre)) {
+    font-family: ui-monospace, 'Cascadia Code', Menlo, Consolas, monospace;
+    font-size: 0.88em;
+  }
+
+  .text :global(code) {
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: rgb(23 37 28 / 9%);
+  }
+
+  .text :global(pre) {
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: rgb(23 37 28 / 9%);
+    white-space: pre-wrap;
+  }
+
+  .text :global(pre code) {
+    padding: 0;
+    background: none;
+  }
+
+  .text :global(table) {
+    border-collapse: collapse;
+  }
+
+  .text :global(:is(th, td)) {
+    padding: 3px 9px;
+    border: 1px solid rgb(23 37 28 / 25%);
+    text-align: left;
+  }
+
+  .text :global(hr) {
+    border: 0;
+    border-top: 1.5px solid rgb(23 37 28 / 25%);
   }
 
   .empty {

@@ -1,16 +1,19 @@
 <script lang="ts">
   import { getWorkspace } from '../lib/context';
   import { messageOf } from '../lib/workspace.svelte';
+  import { canShareScreen } from '../lib/screen/screens.svelte';
   import BoardMenu from './BoardMenu.svelte';
+  import FilesDialog from './FilesDialog.svelte';
   import Icon from './Icon.svelte';
   import ShareDialog from './ShareDialog.svelte';
 
   const { onLeave }: { onLeave: () => void } = $props();
   const workspace = getWorkspace();
-  const { links, people, voice } = workspace;
+  const { links, people, screens, voice } = workspace;
 
   let share: ShareDialog;
   let menu: BoardMenu;
+  let files: FilesDialog;
 
   const crowd = $derived([...people.others]);
   const status = $derived.by(() => {
@@ -31,6 +34,20 @@
       .map((word) => [...(word ?? '')][0] ?? '')
       .join('')
       .toUpperCase();
+  }
+
+  async function shareScreen() {
+    try {
+      const id = await screens.start(workspace.camera.center);
+      if (id) workspace.select([id]);
+    } catch (error) {
+      // Closing the browser's own picker ends up here as well.
+      if (error instanceof DOMException && error.name === 'NotAllowedError') {
+        workspace.notify('Nothing was shared');
+      } else {
+        workspace.notify(messageOf(error, 'Could not share the screen'), 'error');
+      }
+    }
   }
 
   async function joinVoice() {
@@ -63,6 +80,14 @@
       if (event.key === 'Enter') event.currentTarget.blur();
     }}
   />
+  <button
+    class="icon-button"
+    aria-label="Files on this board"
+    title="Files on this board"
+    onclick={() => files.open()}
+  >
+    <Icon name="folder" />
+  </button>
   <button
     class="icon-button"
     aria-label="Board settings"
@@ -101,6 +126,18 @@
     {/each}
   </ul>
 
+  {#if canShareScreen()}
+    <button
+      class="icon-button"
+      aria-label={screens.sharing ? 'Stop sharing your screen' : 'Share your screen'}
+      title={screens.sharing ? 'Stop sharing your screen' : 'Share your screen'}
+      aria-pressed={screens.sharing !== null}
+      disabled={screens.starting}
+      onclick={() => (screens.sharing ? screens.stop() : void shareScreen())}
+    >
+      <Icon name={screens.sharing ? 'screen-off' : 'screen'} />
+    </button>
+  {/if}
   {#if voice.joined}
     <button
       class="icon-button"
@@ -133,6 +170,7 @@
 
 <ShareDialog bind:this={share} />
 <BoardMenu bind:this={menu} />
+<FilesDialog bind:this={files} />
 
 <style>
   .bar {
