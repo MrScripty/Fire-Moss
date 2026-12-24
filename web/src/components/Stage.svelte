@@ -24,6 +24,7 @@
   import { overlaps, strokePath, type Corner } from '../lib/canvas/geometry';
   import { inkColor } from './ink';
   import Drawing from '../items/Drawing.svelte';
+  import Backdrop from './Backdrop.svelte';
   import Cursors from './Cursors.svelte';
   import ItemView from './ItemView.svelte';
   import SelectionFrame from './SelectionFrame.svelte';
@@ -74,14 +75,6 @@
     if (panning) return 'grabbing';
     if (spaceHeld || workspace.tool === 'hand') return 'grab';
     return workspace.tool === 'select' ? 'default' : 'crosshair';
-  });
-
-  /** The dots stay a comfortable distance apart at any zoom. */
-  const dots = $derived.by(() => {
-    let spacing = 24 * camera.zoom;
-    while (spacing < 16) spacing *= 2;
-    while (spacing > 48) spacing /= 2;
-    return { spacing, x: -camera.x * camera.zoom, y: -camera.y * camera.zoom };
   });
 
   // Follow someone, or tell others where we are looking.
@@ -477,8 +470,6 @@
   bind:this={stage}
   class={['stage', { dropping }]}
   style:cursor
-  style:background-size="{dots.spacing}px {dots.spacing}px"
-  style:background-position="{dots.x}px {dots.y}px"
   aria-label="Board"
   {onpointerdown}
   {onmousedown}
@@ -494,6 +485,8 @@
   ondragleave={() => (dropping = false)}
   {ondrop}
 >
+  <Backdrop kind={workspace.backdrop} x={camera.x} y={camera.y} zoom={camera.zoom} />
+
   <div class="world" style:transform="scale({camera.zoom}) translate({-camera.x}px, {-camera.y}px)">
     {#each shown as item (item.id)}
       <ItemView {item} />
@@ -548,8 +541,6 @@
     overflow: clip;
     touch-action: none;
     user-select: none;
-    background-color: var(--canvas);
-    background-image: radial-gradient(circle, var(--canvas-dot) 1px, transparent 1.3px);
   }
 
   .dropping::after {

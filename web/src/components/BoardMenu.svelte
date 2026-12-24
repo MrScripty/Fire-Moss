@@ -5,24 +5,32 @@
   import { fileName, saveBlob } from '../lib/save';
   import { saveProfile } from '../lib/storage';
   import { messageOf } from '../lib/workspace.svelte';
+  import { motion } from '../lib/motion.svelte';
   import { theme } from '../lib/theme.svelte';
+  import BackdropPicker from './BackdropPicker.svelte';
   import ThemePicker from './ThemePicker.svelte';
 
   const workspace = getWorkspace();
   let dialog: HTMLDialogElement;
   let name = $state('');
   let color = $state('');
+  let backdrop = $state(workspace.backdrop);
+  /** Tells a choice made here from one that someone else made meanwhile. */
+  let backdropBefore = workspace.backdrop;
   let relay = $state('');
   let relayError = $state('');
   let saving = $state(false);
-  /** The theme changes at once, to be seen, and back if the changes are not saved. */
+  /** The theme and motion change at once, to be seen, and back if the changes are not saved. */
   let themeBefore = theme.current;
+  let motionBefore = motion.chosen;
 
   export function open() {
     ({ name, color } = workspace.profile);
+    backdrop = backdropBefore = workspace.backdrop;
     relay = savedRelayUrl();
     relayError = '';
     themeBefore = theme.current;
+    motionBefore = motion.chosen;
     dialog.showModal();
   }
 
@@ -38,7 +46,9 @@
     const profile = { name: name.trim() || workspace.profile.name, color };
     saveProfile(profile);
     workspace.setProfile(profile);
+    if (backdrop !== backdropBefore) workspace.board.setBackdrop(backdrop);
     themeBefore = theme.current;
+    motionBefore = motion.chosen;
     dialog.close();
     if (savedRelayUrl() !== previous) {
       workspace.notify('Reload the page to connect through the new relay');
@@ -65,7 +75,10 @@
   bind:this={dialog}
   class="panel"
   aria-labelledby="menu-title"
-  onclose={() => (theme.current = themeBefore)}
+  onclose={() => {
+    theme.current = themeBefore;
+    motion.chosen = motionBefore;
+  }}
 >
   <form onsubmit={save}>
     <h2 id="menu-title">Board settings</h2>
@@ -85,6 +98,7 @@
     </fieldset>
 
     <ThemePicker />
+    <BackdropPicker bind:chosen={backdrop} />
 
     <div class="field">
       <span>Backup</span>
@@ -187,8 +201,14 @@
     color: var(--ember);
   }
 
+  /* Stays in view when the window is too short for all settings. */
   .actions {
+    position: sticky;
+    bottom: -24px;
     display: flex;
     gap: 8px;
+    margin: 0 -24px -24px;
+    padding: 14px 24px 24px;
+    background: var(--surface);
   }
 </style>

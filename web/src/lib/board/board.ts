@@ -2,6 +2,8 @@
 import * as Y from 'yjs';
 import { rowLayout } from '../canvas/geometry';
 import { gridFrom, tableFromText, tableOf, toMarkdownTable, type Cells } from '../sheet/grid';
+import { oneOf } from '../decode';
+import { BACKDROPS, type Backdrop } from './backdrop';
 import { holderOf, resolveLine, type LineBox } from './diagram';
 import {
   decodeItem,
@@ -123,6 +125,11 @@ export class Board {
     return typeof title === 'string' ? title.slice(0, MAX_TITLE) : '';
   }
 
+  /** Boards from before there was a choice, and from later versions, get the first. */
+  get backdrop(): Backdrop {
+    return oneOf(this.#meta.get('backdrop'), BACKDROPS) ?? BACKDROPS[0];
+  }
+
   /** Calls back with the ids of items that were added, changed or removed. */
   onItems(callback: (ids: Set<string>) => void): () => void {
     const observer = (events: Y.YEvent<Y.AbstractType<unknown>>[]) => {
@@ -137,7 +144,8 @@ export class Board {
     return () => this.#items.unobserveDeep(observer);
   }
 
-  onTitle(callback: () => void): () => void {
+  /** Calls back when the title or the backdrop changed. */
+  onDetails(callback: () => void): () => void {
     this.#meta.observe(callback);
     return () => this.#meta.unobserve(callback);
   }
@@ -146,6 +154,10 @@ export class Board {
 
   setTitle(title: string): void {
     this.doc.transact(() => this.#meta.set('title', title.slice(0, MAX_TITLE)), TRANSIENT);
+  }
+
+  setBackdrop(backdrop: Backdrop): void {
+    this.doc.transact(() => this.#meta.set('backdrop', backdrop), TRANSIENT);
   }
 
   add(item: NewItem, id: string = crypto.randomUUID()): string {

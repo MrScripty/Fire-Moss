@@ -1,0 +1,129 @@
+<script lang="ts">
+  import { MediaQuery } from 'svelte/reactivity';
+  import { devicePixelRatio } from 'svelte/reactivity/window';
+  import { isMoving, type Backdrop } from '../lib/board/backdrop';
+  import { drawBackdrop } from '../lib/canvas/pattern';
+  import { motion } from '../lib/motion.svelte';
+  import { theme } from '../lib/theme.svelte';
+
+  /** What is behind the items. */
+  const {
+    kind,
+    x,
+    y,
+    zoom,
+    small = false,
+  }: { kind: Backdrop; x: number; y: number; zoom: number; small?: boolean } = $props();
+
+  /** Slow pictures look no better with more, and cost more battery. Just under
+   *  two frames of a 60 Hz screen, so that it takes every second one. */
+  const FRAME_MS = 30;
+
+  const systemDark = new MediaQuery('prefers-color-scheme: dark');
+  let canvas = $state<HTMLCanvasElement>();
+  let width = $state(0);
+  let height = $state(0);
+
+  /** Starts away from zero, where the waves are still too much in step. */
+  let time = $state(40);
+
+  $effect(() => {
+    if (!isMoving(kind) || !motion.allowed) return;
+    let last = performance.now();
+    // Browsers pause this while the page is hidden.
+    const tick = (now: number) => {
+      frame = requestAnimationFrame(tick);
+      if (now - last < FRAME_MS) return;
+      // After a pause it goes on from where it was, instead of jumping ahead.
+      time += Math.min(now - last, 100) / 1000;
+      last = now;
+    };
+    let frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  });
+
+  $effect(() => {
+    if (!canvas || kind === 'mist' || kind === 'plain') return;
+    // The colour is read from the page, which does not say when it changes.
+    void [theme.current, systemDark.current];
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    const density = devicePixelRatio.current ?? 1;
+    const { color } = getComputedStyle(canvas);
+    drawBackdrop(context, kind, { x, y, zoom, width, height, density, color, time, small });
+  });
+
+  /** Mist is far away, so it follows the board only a little, and never leaves. */
+  const sway = (at: number, by: number) => Math.sin((at * zoom) / 1400 + by) * 7;
+</script>
+
+<div class="backdrop {kind}" aria-hidden="true">
+  {#if kind === 'mist'}
+    {#each ['green', 'blue', 'red'] as color, index (color)}
+      <div
+        class="cloud {color}"
+        style:transform="translate({sway(-x, index * 2)}%, {sway(-y, index * 3 + 1)}%)"
+      ></div>
+    {/each}
+    <div class="grain"></div>
+  {:else if kind !== 'plain'}
+    <canvas bind:this={canvas} bind:clientWidth={width} bind:clientHeight={height}></canvas>
+    {#if kind === 'aurora'}<div class="grain"></div>{/if}
+  {/if}
+</div>
+
+<style>
+  .backdrop {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background: var(--canvas);
+    pointer-events: none;
+  }
+
+  canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    color: var(--canvas-dot);
+  }
+
+  .embers canvas {
+    color: light-dark(rgb(214 84 52), rgb(255 138 84));
+  }
+
+  .cloud {
+    position: absolute;
+    width: 95%;
+    height: 120%;
+    background: radial-gradient(closest-side, var(--color), transparent);
+    will-change: transform;
+  }
+
+  .green {
+    --color: light-dark(rgb(96 176 128 / 24%), rgb(74 146 106 / 24%));
+    left: -28%;
+    top: 12%;
+  }
+
+  .blue {
+    --color: light-dark(rgb(110 164 208 / 22%), rgb(66 118 158 / 22%));
+    left: 42%;
+    top: -52%;
+  }
+
+  .red {
+    --color: light-dark(rgb(222 130 130 / 16%), rgb(166 74 88 / 17%));
+    left: 46%;
+    top: 34%;
+  }
+
+  /* Hides the steps between shades that smooth gradients show on most screens. */
+  .grain {
+    position: absolute;
+    inset: 0;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1.4 -.4'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+    opacity: 0.08;
+  }
+</style>
