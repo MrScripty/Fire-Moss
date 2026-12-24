@@ -90,6 +90,18 @@
     if (commented) untrack(() => reveal(commented));
   });
 
+  /** Where a search led. The cursor waits there for someone to start typing. */
+  const found = $derived(
+    workspace.foundCell?.item === item.id ? parseRef(workspace.foundCell.ref) : null,
+  );
+  $effect(() => {
+    if (!found) return;
+    untrack(() => {
+      commit();
+      moveTo(found);
+    });
+  });
+
   function moveTo({ row, column }: Cell, extend = false) {
     cursor = {
       row: Math.min(item.rows - 1, Math.max(0, row)),
@@ -373,6 +385,7 @@
                     number: typeof value === 'number',
                     error: value instanceof CellError,
                     chosen: active && inRange(row, column),
+                    found: found?.row === row && found.column === column,
                   }}
                   style:--guest={guest?.color}
                   title={guest?.name}
@@ -519,6 +532,11 @@
 
   .chosen {
     background: color-mix(in srgb, var(--accent) 13%, transparent);
+  }
+
+  .found {
+    box-shadow: inset 0 0 0 2px var(--accent);
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
   }
 
   td[style*='--guest'] {
