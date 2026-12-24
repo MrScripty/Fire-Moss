@@ -72,3 +72,15 @@ export function glb(): Buffer {
   header.writeUInt32LE(body.length + 12, 8);
   return Buffer.concat([header, body]);
 }
+
+/** A cube, which has a far side. */
+export const CUBE = `${[-1, 1]
+  .flatMap((z) => [-1, 1].flatMap((y) => [-1, 1].map((x) => `v ${x} ${y} ${z}`)))
+  .join('\n')}
+f 5 6 8 7
+f 2 1 3 4
+f 1 5 7 3
+f 6 2 4 8
+f 7 8 4 3
+f 1 2 6 5
+`;

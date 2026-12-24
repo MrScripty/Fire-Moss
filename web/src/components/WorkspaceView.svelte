@@ -1,6 +1,8 @@
 <script lang="ts">
   import { setWorkspace } from '../lib/context';
   import type { Workspace } from '../lib/workspace.svelte';
+  import CommentsPanel from './comments/CommentsPanel.svelte';
+  import Invitation from './comments/Invitation.svelte';
   import GeneratePanel from './GeneratePanel.svelte';
   import Notices from './Notices.svelte';
   import Stage from './Stage.svelte';
@@ -13,6 +15,12 @@
   setWorkspace(props.workspace);
 
   let generating = $state(false);
+  // svelte-ignore state_referenced_locally
+  const { comments } = props.workspace;
+  // Both are in the same place, so the one opened last wins.
+  $effect(() => {
+    if (comments.panel) generating = false;
+  });
 </script>
 
 <svelte:head>
@@ -21,8 +29,18 @@
 
 <Stage />
 <TopBar onLeave={props.onLeave} />
-<Toolbar {generating} onGenerate={() => (generating = !generating)} />
+<Toolbar
+  {generating}
+  onGenerate={() => {
+    generating = !generating;
+    comments.panel = false;
+  }}
+/>
 {#if generating}
   <GeneratePanel onClose={() => (generating = false)} />
 {/if}
+{#if comments.panel}
+  <CommentsPanel />
+{/if}
+<Invitation />
 <Notices />

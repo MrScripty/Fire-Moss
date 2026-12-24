@@ -23,6 +23,7 @@ import {
   type Rect,
   rowLayout,
 } from './canvas/geometry';
+import { Comments } from './comments/comments.svelte';
 import type { Format } from './markdown/format';
 import { Links } from './net/links';
 import { Session, loadNetworking } from './net/session';
@@ -33,7 +34,7 @@ import { Screens } from './screen/screens.svelte';
 import { rememberBoard, type Profile } from './storage';
 import { Voice } from './voice/voice.svelte';
 
-export type Tool = 'select' | 'hand' | 'note' | 'sheet' | 'pen' | 'eraser' | ShapeKind;
+export type Tool = 'select' | 'hand' | 'comment' | 'note' | 'sheet' | 'pen' | 'eraser' | ShapeKind;
 
 /** A stroke someone else is still drawing. */
 export interface LiveStroke {
@@ -72,6 +73,7 @@ export class Workspace {
   /** The note that generated text is being written into. */
   writing = $state<string | null>(null);
   readonly pumas = new Pumas();
+  readonly comments: Comments;
   /** The item whose content, rather than the item itself, takes input. */
   active = $state<string | null>(null);
   online = $state(false);
@@ -110,6 +112,8 @@ export class Workspace {
     this.#stop.push(...owned);
     this.#watchBoard();
     this.#watchSession();
+    this.comments = new Comments(this);
+    this.#stop.push(() => this.comments.destroy());
     this.#remember();
   }
 
@@ -346,7 +350,13 @@ export class Workspace {
       const state = this.assets.states.get(hash);
       if (state?.status === 'ready') assets.push({ hash, blob: state.blob });
     }
-    return { file: writeBackup(this.board.doc, assets), missing: hashes.size - assets.length };
+    const missing = hashes.size - assets.length;
+    // What comments are about, too, but nobody misses a file that is not on the board.
+    for (const hash of new Set(this.comments.assets())) {
+      const state = this.assets.states.get(hash);
+      if (!hashes.has(hash) && state?.status === 'ready') assets.push({ hash, blob: state.blob });
+    }
+    return { file: writeBackup(this.board.doc, assets), missing };
   }
 
   static readBackup = readBackup;

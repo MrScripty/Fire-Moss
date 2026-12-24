@@ -3,6 +3,8 @@
   import type { ModelItem } from '../lib/board/items';
   import { getWorkspace } from '../lib/context';
   import type { ModelScene } from '../lib/models/viewer';
+  import type { ModelView } from '../lib/models/view';
+  import { watchSpots } from '../lib/comments/spots';
   import AssetGate from './AssetGate.svelte';
 
   /** Everyone sees the model from the same angle. */
@@ -21,6 +23,10 @@
     return state?.status === 'ready' ? state.blob : null;
   });
   const format = $derived(item.format);
+  /** Differs from the shared one while this person looks at a comment. */
+  const alone = $derived(workspace.comments.viewFor(item.id));
+  const view = $derived<ModelView>(alone ?? item);
+  const spots = $derived(workspace.comments.spotsOn(item.id));
 
   $effect(() => {
     if (!file) return;
@@ -50,19 +56,30 @@
     const zoomStep = 2 ** Math.ceil(Math.log2(Math.max(0.25, workspace.camera.zoom)));
     const scale = zoomStep * devicePixelRatio;
     const [target, current] = [canvas, scene];
-    const { w, h, yaw, pitch, distance } = item;
+    const { w, h } = item;
+    const { yaw, pitch, distance } = view;
     const frame = requestAnimationFrame(() =>
       current.render(target, w * scale, h * scale, { yaw, pitch, distance }),
     );
     return () => cancelAnimationFrame(frame);
   });
 
+  $effect(() => {
+    if (!scene) return;
+    const { yaw, pitch, distance } = view;
+    const aspect = item.w / item.h;
+    const seen = { yaw, pitch, distance };
+    return watchSpots(workspace.comments, item.id, scene, seen, aspect, spots);
+  });
+
   function look(dx: number, dy: number, zoom = 1) {
-    workspace.board.setModelView(item.id, {
-      yaw: item.yaw + dx,
-      pitch: Math.min(1.5, Math.max(-1.5, item.pitch + dy)),
-      distance: Math.min(10, Math.max(0.2, item.distance * zoom)),
-    });
+    const next = {
+      yaw: view.yaw + dx,
+      pitch: Math.min(1.5, Math.max(-1.5, view.pitch + dy)),
+      distance: Math.min(10, Math.max(0.2, view.distance * zoom)),
+    };
+    if (alone) workspace.comments.turnAlone(next);
+    else workspace.board.setModelView(item.id, next);
   }
 
   let last: { x: number; y: number } | null = null;

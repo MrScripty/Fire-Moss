@@ -9,6 +9,7 @@
   } from '../lib/board/items';
   import { getWorkspace } from '../lib/context';
   import type { Tool } from '../lib/workspace.svelte';
+  import CommentHint from './comments/CommentHint.svelte';
   import Icon, { type IconName } from './Icon.svelte';
   import { BACKGROUNDS, INKS, INK_SIZES } from './ink';
   import SelectionBar from './SelectionBar.svelte';
@@ -16,7 +17,7 @@
 
   const { onGenerate, generating }: { onGenerate: () => void; generating: boolean } = $props();
   const workspace = getWorkspace();
-  const { board, camera } = workspace;
+  const { board, camera, comments } = workspace;
 
   interface Entry {
     tool: Tool & IconName;
@@ -48,6 +49,8 @@
     { route: 'straight', name: 'Straight line' },
     { route: 'elbow', name: 'Line with corners' },
   ];
+
+  const COMMENT: Entry = { tool: 'comment', name: 'Comment', key: 'C' };
 
   const box = $derived((BOXES as readonly Tool[]).includes(workspace.tool));
   const line = $derived((LINES as readonly Tool[]).includes(workspace.tool));
@@ -135,6 +138,8 @@
         </button>
       {/each}
     </div>
+  {:else if workspace.tool === 'comment'}
+    <CommentHint />
   {:else}
     <SelectionBar />
   {/if}
@@ -167,6 +172,10 @@
     {/each}
     {@render toolButton(shownBox)}
     {@render toolButton(shownLine)}
+    {#if comments.canWrite}
+      <span class="rule"></span>
+      {@render toolButton(COMMENT)}
+    {/if}
     <input
       bind:this={picker}
       type="file"

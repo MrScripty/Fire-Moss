@@ -22,9 +22,11 @@
   } from '../lib/canvas/gestures';
   import { isBox, isLine } from '../lib/board/items';
   import { overlaps, strokePath, type Corner } from '../lib/canvas/geometry';
+  import { commentGesture } from '../lib/comments/gesture';
   import { inkColor } from './ink';
   import Drawing from '../items/Drawing.svelte';
   import Backdrop from './Backdrop.svelte';
+  import CommentLayer from './comments/CommentLayer.svelte';
   import Cursors from './Cursors.svelte';
   import ItemView from './ItemView.svelte';
   import SelectionFrame from './SelectionFrame.svelte';
@@ -136,6 +138,8 @@
     const { tool } = workspace;
     if (tool !== 'select') workspace.select([]);
     switch (tool) {
+      case 'comment':
+        return commentGesture(workspace.comments, pointer);
       case 'pen':
         return strokeGesture(workspace, pointer, setDraft);
       case 'eraser':
@@ -165,6 +169,7 @@
     }
 
     const id = target.closest<HTMLElement>('[data-item]')?.dataset.item;
+    if (!id) workspace.comments.leave();
     if (!id) return withDoubleClick(pointer, null, marqueeGesture(workspace, pointer, setDraft));
     const wasSelected = selection.has(id);
     if (pointer.shift) {
@@ -333,6 +338,7 @@
   const TOOL_KEYS = {
     v: 'select',
     h: 'hand',
+    c: 'comment',
     n: 'note',
     s: 'sheet',
     p: 'pen',
@@ -352,10 +358,18 @@
         const id = workspace.active;
         workspace.activate(null);
         stage.querySelector<HTMLElement>(`[data-item="${CSS.escape(id)}"]`)?.focus();
+      } else if (workspace.comments.busy) {
+        workspace.comments.close();
       } else {
         workspace.select([]);
         workspace.tool = 'select';
       }
+      return;
+    }
+    // As in other programs. It works inside a spreadsheet, where C is a letter.
+    if ((event.ctrlKey || event.metaKey) && event.altKey && event.code === 'KeyM') {
+      event.preventDefault();
+      if (!document.querySelector('dialog[open]')) workspace.comments.startHere();
       return;
     }
     if (isElsewhere(event.target) || workspace.active) return;
@@ -384,6 +398,7 @@
   function plainKey(event: KeyboardEvent): boolean {
     const onControl = (event.target as Element).closest?.('button, a, input') !== null;
     const { key } = event;
+    if (workspace.tool === 'comment' && workspace.comments.key(event)) return true;
     if (key === ' ') {
       if (onControl) return false;
       spaceHeld = true;
@@ -521,6 +536,7 @@
   </div>
 
   <SelectionFrame target={draft?.kind === 'shape' ? draft.target : null} />
+  <CommentLayer />
   <Cursors />
 
   {#if items.size === 0 && !draft}

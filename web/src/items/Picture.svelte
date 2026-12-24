@@ -5,7 +5,9 @@
 
   /** In a gallery the picture keeps its shape; by itself, the item decides. */
   const { item, whole = false }: { item: ImageItem; whole?: boolean } = $props();
-  const { assets } = getWorkspace();
+  const { assets, comments } = getWorkspace();
+  let aspect = $state(0);
+  $effect(() => (aspect ? comments.describe(item.id, { aspect }) : undefined));
 </script>
 
 <AssetGate asset={item.asset} bytes={item.bytes} name={item.name}>
@@ -15,6 +17,10 @@
       src={assets.url(item.asset, item.mime)}
       alt={item.name}
       draggable="false"
+      onload={({ currentTarget }) => {
+        const { naturalWidth: w, naturalHeight: h } = currentTarget as HTMLImageElement;
+        aspect = h > 0 ? w / h : 0;
+      }}
     />
   {/snippet}
 </AssetGate>
