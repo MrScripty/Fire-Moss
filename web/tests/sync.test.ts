@@ -126,7 +126,12 @@ describe('presence', () => {
     network.connect('a', 'attic');
     vi.advanceTimersByTime(100);
     expect(a.people.others.size).toBe(0);
-    expect(a.people.keepers.get('attic')).toEqual({ name: 'attic', missing: 1, full: false });
+    expect(a.people.keepers.get('attic')).toEqual({
+      name: 'attic',
+      missing: 1,
+      nowhere: 0,
+      full: false,
+    });
     expect(a.people.awareness.getStates().size).toBe(1);
     expect(a.people.keeping).toHaveLength(1);
     network.disconnect('a', 'attic');

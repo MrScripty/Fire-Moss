@@ -134,10 +134,11 @@ export class Session extends Emitter<SessionEvents> {
 
   /**
    * An invite that includes our current address and some connected members.
-   * Nobody can give away more than they have.
+   * Nobody can give away more than they have. There is room for four members, and
+   * those in `first` come before others.
    */
-  invite(canEdit: boolean): string {
-    const invite = this.#node.invite(canEdit);
+  invite(canEdit: boolean, first: string[]): string {
+    const invite = this.#node.invite(canEdit, first);
     if (!invite) throw new Error('Only someone who can edit can invite others to edit');
     return invite;
   }

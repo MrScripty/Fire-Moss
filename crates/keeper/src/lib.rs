@@ -16,6 +16,7 @@ pub mod local;
 pub mod offline;
 pub mod protocol;
 pub mod pumas;
+pub mod queue;
 pub mod record;
 pub mod room;
 pub mod server;

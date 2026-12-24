@@ -45,6 +45,7 @@ import { Session, loadNetworking } from './net/session';
 import { loadSettings } from './net/settings';
 import { Presenting } from './presenting/presenting.svelte';
 import { Pumas } from './pumas/pumas.svelte';
+import { boardUrl } from './route';
 import { canSave, fileName, filesFor, saveFiles } from './save';
 import { Screens } from './screen/screens.svelte';
 import { boardSource } from './search/board-source';
@@ -189,6 +190,14 @@ export class Workspace {
   /** The one switch for everything in the interface that changes the board. */
   get canEdit(): boolean {
     return this.session.canEdit;
+  }
+
+  /**
+   * A link to the board, or to an area of it. What keeps the board online is
+   * named in it before people are, as it will answer when everyone has left.
+   */
+  link(canEdit: boolean, area?: string): string {
+    return boardUrl(this.session.invite(canEdit, this.people.keepingIds()), area);
   }
 
   /** Playing a clip or turning a page here does so for everyone. */

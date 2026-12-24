@@ -129,6 +129,19 @@ function drawBoard(board) {
     const missing = count(board.missing, 'file is', 'files are');
     about.append(element('p', 'soft', `${missing} still to come from someone who has them.`));
   }
+  if (board.nowhere) {
+    const lost = count(board.nowhere, 'file', 'files');
+    const later =
+      board.nowhere === 1
+        ? 'It is copied when someone brings it.'
+        : 'They are copied when someone brings them.';
+    about.append(element('p', 'soft', `Nobody who is here has ${lost}. ${later}`));
+  }
+  if (board.unused.files) {
+    const unused = count(board.unused.files, 'file', 'files');
+    const text = `${unused} (${size(board.unused.bytes)}) no longer needed: removed from the board, or part of old moments of its history.`;
+    about.append(element('p', 'soft', text));
+  }
   for (const problem of board.problems) about.append(element('p', 'problem', problem));
 
   const actions = element('div', 'actions');

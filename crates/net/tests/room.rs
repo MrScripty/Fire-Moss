@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use common::{WAIT, join, join_as, wait_for, wait_message, wait_up};
-use fire_moss_net::{AssetError, NodeEvent, Role, RoomSecret};
+use fire_moss_net::{AssetError, Node, NodeEvent, Role, RoomSecret};
 use iroh::{EndpointId, SecretKey};
 use iroh_blobs::Hash;
 use tokio::time::timeout;
@@ -159,6 +159,24 @@ async fn invites_name_connected_members() {
         .map(|p| p.id)
         .collect();
     assert_eq!(named, [b.id(), a.id()]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn invites_name_those_first_who_will_stay() {
+    let room = RoomSecret::generate();
+    let ana = join(room.clone(), vec![]).await;
+    let mut others = Vec::new();
+    for _ in 0..5 {
+        others.push(join(room.clone(), vec![ana.addr()]).await);
+    }
+    wait_up(&ana, others.iter().map(Node::id)).await;
+    // More than there is room for, so each of them is left out by some.
+    for other in &others {
+        let invite = ana.invite_naming(Role::Viewer, &[other.id()]);
+        let peers = invite.expect("may give that away").peers;
+        assert_eq!(peers.len(), 4);
+        assert_eq!((peers[0].id, peers[1].id), (ana.id(), other.id()));
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

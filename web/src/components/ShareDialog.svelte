@@ -1,6 +1,5 @@
 <script lang="ts">
   import { getWorkspace } from '../lib/context';
-  import { boardUrl } from '../lib/route';
   import KeepOnline from './KeepOnline.svelte';
   import ReplaceLinkDialog from './ReplaceLinkDialog.svelte';
 
@@ -16,8 +15,8 @@
    * answer when everyone has left.
    */
   const link = $derived.by(() => {
-    void [workspace.online, workspace.bare, people.keepers.size];
-    return shown ? boardUrl(workspace.session.invite(kind === 'edit')) : '';
+    void [workspace.online, workspace.bare];
+    return shown ? workspace.link(kind === 'edit') : '';
   });
   /** The link that was copied, so that the button is right about another one. */
   let copied = $state('');

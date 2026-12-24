@@ -14,7 +14,6 @@
   import { areaAroundSelection } from '../lib/canvas/area-gestures';
   import { getWorkspace } from '../lib/context';
   import type { Format } from '../lib/markdown/format';
-  import { boardUrl } from '../lib/route';
   import { canSave } from '../lib/save';
   import { MAX_COLUMNS, MAX_ROWS, refOf } from '../lib/sheet/grid';
   import Icon, { type IconName } from './Icon.svelte';
@@ -76,9 +75,7 @@
 
   async function copyLink(id: string) {
     try {
-      await navigator.clipboard.writeText(
-        boardUrl(workspace.session.invite(workspace.canEdit), id),
-      );
+      await navigator.clipboard.writeText(workspace.link(workspace.canEdit, id));
       const may = workspace.canEdit ? 'edit' : 'look at';
       workspace.notify(
         `The link to this area was copied. It is also an invite: whoever has it can ${may} the board.`,

@@ -289,8 +289,15 @@ impl Node {
     /// do less. It names us and a few connected members, so the link keeps
     /// working after any one of us leaves.
     pub fn invite(&self, role: Role) -> Option<Invite> {
+        self.invite_naming(role, &[])
+    }
+
+    /// The same, but names these members before others when they are here. An
+    /// invite has room for a few only, and some are more likely to stay.
+    pub fn invite_naming(&self, role: Role, first: &[EndpointId]) -> Option<Invite> {
         let key = self.membership.borrow().key.lowered(role)?;
-        let peers = self.addrs.borrow().clone();
+        let mut peers = self.addrs.borrow().clone();
+        peers.sort_by_key(|addr| !first.contains(&addr.id));
         let local = self.addr();
         let relayed = local.relay_urls().next().is_some();
         let addrs: Vec<EndpointAddr> = match self.role() {

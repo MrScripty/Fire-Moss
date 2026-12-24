@@ -135,10 +135,12 @@ What to know about it:
   `~/Library/Application Support/Fire Moss Keeper` on macOS, `%LOCALAPPDATA%\Fire Moss Keeper` on Windows.
 - It uses up to 10 GB unless you change that on its page, and leaves 500 MB of the disk free. When it is
   full it says so and takes no more files. It never deletes anything to make room.
-- Files that were removed from a board stay, because someone may undo that. **Free** on the keeper's page
-  deletes them.
+- Files that were removed from a board stay, because someone may undo that, and so do old moments of its
+  [history](docs/decisions/0008-board-history.md). The keeper's page says how much that is, and **Free** deletes it.
 - It keeps the newest state, not a history, and passes on deletions like everyone else does. It is no
   replacement for **Board settings → Save a copy**.
+- Links work at any time if they were copied **after the keeper joined**. Older ones lead only to the people who were
+  there then, so send a new one.
 - If someone replaces the link of a board, they choose which keepers go on. One that was left out says so on
   its page. Add the new link there if you have it.
 - With a link that can only look, the keeper makes a copy for you, but others cannot get the board from it.

@@ -5,7 +5,7 @@
 //! until a person asks to tidy up, or to delete the whole copy.
 
 use std::{
-    collections::{BTreeSet, HashMap, HashSet},
+    collections::{BTreeSet, HashMap},
     path::Path,
     sync::Arc,
     time::Duration,
@@ -30,17 +30,17 @@ use tokio::{
 };
 
 use crate::{
-    budget::{Budget, Refused, Share},
+    budget::{Budget, Share},
     protocol::Message,
+    queue::{Failed, Left, Queue},
     room::{AssetError, Room},
 };
 
 /// The same limit as in the browser.
 pub const MAX_FILE: u64 = 100 * 1024 * 1024;
 const AT_ONCE: usize = 3;
-/// Long enough for members to offer a file after they were asked.
-const FIRST_RETRY: Duration = Duration::from_secs(3);
-const LAST_RETRY: Duration = Duration::from_secs(5 * 60);
+/// How long to wait before looking again at files that could not be read.
+const LOOK_AGAIN: Duration = Duration::from_secs(5 * 60);
 /// How often unfinished downloads and files that were let go are removed.
 const SWEEP: Duration = Duration::from_secs(5 * 60);
 
@@ -62,30 +62,10 @@ pub async fn open(folder: &Path) -> Result<Store, String> {
 pub struct Files {
     pub count: usize,
     pub bytes: u64,
-    /// On the board but not here yet.
-    pub missing: usize,
-    /// On the board, but beyond what the app allows.
-    pub too_large: usize,
-    /// Here, but no longer on the board.
+    /// Here, but no longer on the board, nor in its history.
     pub unused: usize,
     pub unused_bytes: u64,
-    pub refused: Option<Refusal>,
-    pub error: Option<String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Refusal {
-    Limit,
-    Disk,
-}
-
-impl From<Refused> for Refusal {
-    fn from(refused: Refused) -> Self {
-        match refused {
-            Refused::Limit => Self::Limit,
-            Refused::Disk => Self::Disk,
-        }
-    }
+    pub left: Left,
 }
 
 /// Asks to let go of the files that are no longer on the board.
@@ -103,13 +83,6 @@ pub struct Copier {
     pub report: watch::Sender<Files>,
 }
 
-enum Failed {
-    Unavailable,
-    TooLarge,
-    Refused(Refused),
-    Store(String),
-}
-
 impl Copier {
     /// Runs until it is dropped.
     pub async fn run(mut self) {
@@ -117,31 +90,34 @@ impl Copier {
             match existing(&self.store).await {
                 Ok(have) => break have,
                 Err(error) => {
-                    self.report.send_modify(|files| files.error = Some(error));
-                    sleep(LAST_RETRY).await;
+                    self.report
+                        .send_modify(|files| files.left.error = Some(error));
+                    sleep(LOOK_AGAIN).await;
                 }
             }
         };
         let mut share = self.budget.count(have.values().sum());
-        let mut too_large = HashSet::new();
+        let mut queue = Queue::default();
         let mut more_room = self.budget.subscribe();
-        let mut retry = FIRST_RETRY;
         loop {
             let wanted = self.wanted.borrow_and_update().clone();
-            let missing: Vec<Hash> = wanted
-                .iter()
-                .filter(|hash| !have.contains_key(*hash) && !too_large.contains(*hash))
-                .copied()
-                .collect();
-            more_room.mark_unchanged();
+            let mut missing = wanted.clone();
+            missing.retain(|hash| !have.contains_key(hash));
+            queue.keep_to(&missing);
+            // Here and not where it wakes up, as several things can change at once.
+            if self.joined.has_changed().unwrap_or(false) {
+                queue.someone_came();
+            }
+            if more_room.has_changed().unwrap_or(false) {
+                queue.more_room();
+            }
             self.joined.mark_unchanged();
-            self.publish(&have, &wanted, missing.len(), &too_large);
+            more_room.mark_unchanged();
+            self.publish(&have, &wanted, queue.left(&missing));
 
-            let mut refused = None;
-            let mut error = None;
-            let mut left = missing.len();
-            if *self.joined.borrow() > 0 {
-                let mut waiting = missing.into_iter();
+            let has_met_someone = *self.joined.borrow() > 0;
+            if has_met_someone {
+                let mut waiting = queue.next(&missing).into_iter();
                 let mut running = JoinSet::new();
                 loop {
                     while running.len() < AT_ONCE
@@ -162,65 +138,48 @@ impl Copier {
                         Ok(added) => {
                             have.insert(hash, added.bytes());
                             share.absorb(added);
-                            left -= 1;
-                            retry = FIRST_RETRY;
+                            missing.remove(&hash);
                         }
-                        Err(Failed::TooLarge) => {
-                            too_large.insert(hash);
-                            left -= 1;
-                        }
-                        Err(Failed::Refused(why)) => refused = Some(why.into()),
-                        Err(Failed::Store(why)) => error = Some(why),
-                        Err(Failed::Unavailable) => {
-                            // Members have it saved, but only offer what they loaded.
-                            let _ = self.room.send(None, &Message::asset_wanted(hash));
+                        Err(why) => {
+                            if why == Failed::Unavailable {
+                                // Members have it saved, but only offer what they loaded.
+                                let _ = self.room.send(None, &Message::asset_wanted(hash));
+                            }
+                            queue.failed(hash, why);
                         }
                     }
-                    self.publish(&have, &wanted, left, &too_large);
+                    self.publish(&have, &wanted, queue.left(&missing));
                 }
             }
-            self.report.send_if_modified(|files| {
-                let changed = files.refused != refused || files.error != error;
-                files.refused = refused;
-                files.error = error;
-                changed
-            });
 
+            let wait = queue.wait(&missing).filter(|_| has_met_someone);
+            // A copy that fails gives back its space, which is no reason to hurry.
+            let refused = queue.left(&missing).refused.is_some();
             tokio::select! {
                 changed = self.wanted.changed() => {
                     if changed.is_err() {
                         return;
                     }
                 }
-                _ = self.joined.changed() => retry = FIRST_RETRY,
-                _ = more_room.changed(), if refused.is_some() => {}
+                _ = self.joined.changed() => {}
+                _ = more_room.changed(), if refused => {}
                 Some(Tidy) = self.tidy.recv() => {
                     self.let_go(&mut have, &mut share).await;
                 }
-                () = sleep(retry), if left > 0 => retry = LAST_RETRY.min(retry * 2),
+                () = sleep(wait.unwrap_or_default()), if wait.is_some() => {}
             }
         }
     }
 
-    fn publish(
-        &self,
-        have: &HashMap<Hash, u64>,
-        wanted: &BTreeSet<Hash>,
-        missing: usize,
-        too_large: &HashSet<Hash>,
-    ) {
+    fn publish(&self, have: &HashMap<Hash, u64>, wanted: &BTreeSet<Hash>, left: Left) {
         let unused = have.iter().filter(|(hash, _)| !wanted.contains(*hash));
         let unused: Vec<u64> = unused.map(|(_, bytes)| *bytes).collect();
-        self.report.send_modify(|files| {
-            files.count = have.len();
-            files.bytes = have.values().sum();
-            files.missing = missing;
-            files.too_large = wanted
-                .iter()
-                .filter(|hash| too_large.contains(*hash))
-                .count();
-            files.unused = unused.len();
-            files.unused_bytes = unused.iter().sum();
+        self.report.send_replace(Files {
+            count: have.len(),
+            bytes: have.values().sum(),
+            unused: unused.len(),
+            unused_bytes: unused.iter().sum(),
+            left,
         });
     }
 

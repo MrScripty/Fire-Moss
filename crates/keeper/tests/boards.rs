@@ -8,8 +8,7 @@ use bytes::Bytes;
 use common::{Member, until};
 use fire_moss_keeper::{
     board::{self, Board, State, Status, Visits},
-    budget::Budget,
-    files::Refusal,
+    budget::{Budget, Refused},
     keeper::{Keeper, KeeperError},
     link::Link,
     offline,
@@ -32,7 +31,7 @@ async fn status(keeper: &Keeper) -> Status {
 async fn has_all(keeper: &Keeper, title: &str, files: usize) -> Status {
     until("the keeper has everything", async || {
         let status = status(keeper).await;
-        let complete = status.files.count == files && status.files.missing == 0;
+        let complete = status.files.count == files && status.files.left.missing == 0;
         (status.title == title && complete).then_some(status)
     })
     .await
@@ -125,10 +124,10 @@ async fn a_full_keeper_says_so_and_keeps_what_it_has() {
     ana.add_file(noise(600_001)).await;
     let full = until("the second is refused", async || {
         let status = board.status();
-        (status.files.refused == Some(Refusal::Limit)).then_some(status)
+        (status.files.left.refused == Some(Refused::Limit)).then_some(status)
     })
     .await;
-    assert_eq!((full.files.count, full.files.missing), (1, 1));
+    assert_eq!((full.files.count, full.files.left.missing), (1, 1));
     assert!(
         full.problems[0].contains("no room for 1 more file"),
         "{full:?}"
@@ -154,6 +153,37 @@ async fn a_full_keeper_says_so_and_keeps_what_it_has() {
     .await;
     assert_eq!(fetch(&ana, hash).await, first);
     board.stop().await;
+    ana.leave().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn files_of_the_history_come_too_and_lost_ones_hold_up_nothing() {
+    let folder = tempfile::tempdir().expect("folder");
+    let ana = Member::start_board().await;
+    let list = |root: &str, hash: Hash| {
+        ana.edit(|txn| {
+            let listed = txn.get_or_insert_map(root);
+            listed.insert(txn, hash.to_hex(), yrs::any!({ "asset": hash.to_hex() }));
+        });
+    };
+    for lost in 0..70_u32 {
+        list("history-files", Hash::new(lost.to_le_bytes()));
+    }
+    let keeper = Keeper::open(folder.path()).await.expect("opens");
+    keeper.add(&ana.link(), "").await.expect("adds");
+    until("the keeper knows of the files", async || {
+        (status(&keeper).await.files.left.missing == 70).then_some(())
+    })
+    .await;
+    for root in ["history", "history-files"] {
+        let file = ana.node.add_asset(noise(9000).into()).await;
+        list(root, file.expect("adds a file"));
+    }
+    until("both have arrived", async || {
+        (status(&keeper).await.files.count == 2).then_some(())
+    })
+    .await;
+    keeper.close().await;
     ana.leave().await;
 }
 

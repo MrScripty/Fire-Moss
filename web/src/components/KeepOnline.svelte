@@ -11,7 +11,6 @@
   import { keptBy, keptState } from '../lib/keeper/presence';
   import { savedRelayUrl } from '../lib/net/settings';
   import { checkAddress } from '../lib/pumas/api';
-  import { boardUrl } from '../lib/route';
   import { messageOf } from '../lib/workspace.svelte';
 
   const workspace = getWorkspace();
@@ -36,7 +35,7 @@
     try {
       const at = checkAddress(address);
       // One that can edit, whichever is shown: nobody takes a board from a viewer.
-      const link = boardUrl(workspace.session.invite(true));
+      const link = workspace.link(true);
       const board = { link, title: workspace.title, relay: savedRelayUrl() || null };
       const asked = await keepOnline(at, board);
       missing = false;

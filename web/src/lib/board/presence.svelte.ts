@@ -171,9 +171,7 @@ export class People {
   /** Apps that have a copy of the board, by endpoint id. They are not people. */
   readonly keepers = new SvelteMap<string, Keeper>();
   /** Those of them that others can get the board from. Nobody takes it from a viewer. */
-  readonly keeping: Keeper[] = $derived(
-    [...this.keepers].filter(([peer]) => this.#channel.isEditor(peer)).map(([, keeper]) => keeper),
-  );
+  readonly keeping: Keeper[] = $derived(this.#keeping().map(([, keeper]) => keeper));
   readonly awareness: Awareness;
   #channel: Channel;
   /** Which Yjs client each peer speaks for. */
@@ -249,6 +247,15 @@ export class People {
     const linked = (canEdit && presence.linked) || [];
     this.others.set(peer, { ...presence, screen, presenting, linked, canEdit });
     this.keepers.delete(peer);
+  }
+
+  #keeping(): [peer: string, keeper: Keeper][] {
+    return [...this.keepers].filter(([peer]) => this.#channel.isEditor(peer));
+  }
+
+  /** Endpoint ids of those in `keeping`. */
+  keepingIds(): string[] {
+    return this.#keeping().map(([peer]) => peer);
   }
 
   #forget(peer: string): void {

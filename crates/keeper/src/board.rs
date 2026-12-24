@@ -19,9 +19,9 @@ use tokio::{
 use tracing::{debug, warn};
 
 use crate::{
-    budget::{Budget, Share},
+    budget::{Budget, Refused, Share},
     document::{Document, DocumentError},
-    files::{self, Copier, Files, Refusal, Tidy},
+    files::{self, Copier, Files, Tidy},
     folder,
     journal::Journal,
     protocol::{Keeping, Message, Who, decode_presence},
@@ -429,8 +429,9 @@ impl Keep {
         loop {
             let keeping = Keeping {
                 name: name.borrow_and_update().clone(),
-                missing: self.files.missing,
-                full: self.files.refused.is_some(),
+                missing: self.files.left.missing,
+                nowhere: self.files.left.nowhere,
+                full: self.files.left.refused.is_some(),
             };
             let outdated = lock(&self.context.record).outdated;
             if outdated {
@@ -720,24 +721,24 @@ impl Problems {
         texts.extend(self.saving.clone());
         texts.extend(self.joining.clone());
         texts.extend(self.files.clone());
-        match files.refused {
-            Some(Refusal::Limit) => texts.push(format!(
-                "There is no room for {}. Allow more storage, or stop keeping another board. What is here stays.",
-                count(files.missing, "more file", "more files")
+        match files.left.refused {
+            Some(Refused::Limit) => texts.push(format!(
+                "There is no room for {}. Allow more storage, free what is not needed any more, or stop keeping another board. What is here stays.",
+                count(files.left.missing, "more file", "more files")
             )),
-            Some(Refusal::Disk) => texts.push(format!(
+            Some(Refused::Disk) => texts.push(format!(
                 "The disk is nearly full, so {} not copied. Free some space. What is here stays.",
-                count(files.missing, "file was", "files were")
+                count(files.left.missing, "file was", "files were")
             )),
             None => {}
         }
-        if let Some(error) = &files.error {
+        if let Some(error) = &files.left.error {
             texts.push(format!("Could not save a file: {error}"));
         }
-        if files.too_large > 0 {
+        if files.left.too_large > 0 {
             texts.push(format!(
                 "{} larger than 100 MB, so not copied.",
-                count(files.too_large, "file is", "files are")
+                count(files.left.too_large, "file is", "files are")
             ));
         }
         if document_bytes > 4 * MAX_DOCUMENT {

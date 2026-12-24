@@ -64,7 +64,7 @@ test('a board stays open after everyone has left', async ({ person }) => {
   await expect(control.getByText('with 1 file', { exact: false })).toBeVisible();
 
   await expect(dialog.getByText('Kept online by the attic.')).toBeVisible();
-  await expect(dialog.getByText('The link works at any time')).toBeVisible();
+  await expect(dialog.getByText('Links that you copy from now on work at any time')).toBeVisible();
   const link = await dialog.getByLabel('Invite link').inputValue();
   await dialog.getByRole('button', { name: 'Close' }).click();
   // The keeper is not a person.
@@ -92,6 +92,41 @@ test('a board stays open after everyone has left', async ({ person }) => {
   await cleo.join(link);
   await expect(cleo.page.getByLabel('Board name')).toHaveValue('Moss garden, watered');
   await expect(cleo.page.getByRole('img', { name: 'moss.png' })).toBeVisible();
+});
+
+test('an earlier moment can be seen after everyone has left', async ({ person }) => {
+  const ana = await person('Ana');
+  await ana.startBoard();
+  await keeper.command('add', await ana.inviteLink());
+  await expect(ana.page.getByText('Kept online by the attic')).toBeVisible();
+  // The first link does not name the keeper.
+  const link = await ana.inviteLink();
+  await ana.addFiles({ name: 'fern.png', mimeType: 'image/png', buffer: png(80, 50) });
+  await expect(ana.page.getByRole('img', { name: 'fern.png' })).toBeVisible();
+  await ana.page.getByRole('button', { name: 'Board history' }).click();
+  const panel = ana.page.getByRole('complementary', { name: 'Board history' });
+  await panel.getByLabel('Save the board as it is now').fill('With the fern');
+  await panel.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(panel.getByRole('button', { name: 'Look at With the fern' })).toBeVisible();
+  await ana.page.getByRole('img', { name: 'fern.png' }).click();
+  await ana.page.keyboard.press('Delete');
+  await expect(ana.page.getByRole('img', { name: 'fern.png' })).toHaveCount(0);
+
+  // The moment and the picture that only the moment needs.
+  const control = await controlPage(ana);
+  await expect(control.getByText('with 2 files', { exact: false })).toBeVisible();
+  await expect(control.getByText('no longer needed')).toHaveCount(0);
+  await ana.page.close();
+  await expect(control.getByText('Online. Nobody else here')).toBeVisible();
+
+  const ben = await person('Ben');
+  await ben.join(link);
+  await ben.page.getByRole('button', { name: 'Board history' }).click();
+  await ben.page.getByRole('button', { name: 'Look at With the fern' }).click();
+  const past = ben.page.getByRole('region', { name: 'The board as it was' });
+  const picture = past.getByRole('img', { name: 'fern.png' });
+  await expect(picture).toBeVisible();
+  await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(80);
 });
 
 test('the command line and the page show the same boards', async ({ person }) => {
@@ -136,7 +171,9 @@ test('a keeper gets the new link only from someone who wants that', async ({ per
   await vera.join(await ana.inviteLink('Can only look'));
   await expect(vera.page.getByText('Kept online by the attic')).toBeVisible();
   await vera.page.getByRole('button', { name: 'Invite' }).click();
-  await expect(vera.page.getByText('The link works at any time')).toBeVisible();
+  await expect(
+    vera.page.getByText('Links that you copy from now on work at any time'),
+  ).toBeVisible();
   await expect(vera.page.getByRole('button', { name: /online on this computer/ })).toHaveCount(0);
   await vera.page.close();
 

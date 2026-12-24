@@ -77,6 +77,8 @@ pub struct Keeping {
     pub name: String,
     /// Files that are on the board but not here yet.
     pub missing: usize,
+    /// Files that nobody has who is here, so they may never come.
+    pub nowhere: usize,
     /// Whether files are missing because there is no room for them.
     pub full: bool,
 }
@@ -105,9 +107,10 @@ impl Announcer {
         let Keeping {
             name,
             missing,
+            nowhere,
             full,
         } = keeping;
-        let state = json!({ "keeper": { "name": name, "missing": missing, "full": full } });
+        let state = json!({ "keeper": { "name": name, "missing": missing, "nowhere": nowhere, "full": full } });
         let state = state.to_string();
         let mut data = Vec::with_capacity(state.len() + 24);
         for number in [1, self.client.into(), self.clock, state.len() as u64] {
@@ -173,6 +176,7 @@ mod tests {
         let keeping = Keeping {
             name: "Moss attic 🌿".into(),
             missing: 300,
+            nowhere: 1,
             full: false,
         };
         for _ in 0..200 {

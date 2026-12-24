@@ -332,7 +332,8 @@ fn board(listed: &Listed) -> Value {
         "keepers": status.keepers,
         "bytes": status.document_bytes + files.bytes,
         "files": files.count,
-        "missing": files.missing,
+        "missing": files.left.missing,
+        "nowhere": files.left.nowhere,
         "unused": { "files": files.unused, "bytes": files.unused_bytes },
         "problems": status.problems,
     })

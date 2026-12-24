@@ -26,9 +26,16 @@ that they have loaded, so the keeper can ask for one with an `asset-wanted` mess
 **Nothing is deleted without being asked.** The document is a journal of checked records, written within a
 second, and replaced as a whole when it grows. Files are stored by their hash, and only named once they are
 complete and on the disk. Damaged parts are set aside and come back from the next member. Removed files stay,
-since undo or an older version may need them. At the limit the keeper takes no more files and says so.
+since undo or an older version may need them. This includes files of moments that the
+[history](0008-board-history.md) has dropped, so the page says how much is not needed any more, and frees it when
+asked. At the limit the keeper takes no more files and says so.
 
-**The key of each board's member is kept**, so that links that name the keeper work after a restart.
+**Lost files hold up nothing.** The history lists files that may be long gone. New files are copied first, a few at a
+time, because browsers load what they are asked for into memory. A file that nobody who is here has after four tries
+is no longer called missing, and is looked for again when someone comes.
+
+**The key of each board's member is kept**, so that links that name the keeper work after a restart. A link names four
+members at most, so keepers come before people in it.
 
 **It follows the board to a new link** ([decision 4](0004-who-can-do-what.md)). The new secret and the list of
 members are written in one step, before anything else is done with them. Names of the rooms that earlier links
@@ -81,6 +88,9 @@ this computer:
 - Someone with a look-only link and a modified program can send a keeper away by saying that the link was
   replaced. It says so on its page, and keeping the board again brings it back.
 - A keeper passes on whatever editors do, including deletions. It is not a backup.
+- A link that was copied before the keeper joined does not name it, and works only while someone it names is there.
+  The app says so. Finding a board without any known member would need a public place where members leave their
+  address under a name made from the board's secret.
 - It speaks no WebRTC, so browsers receive files from it through a relay.
 - Stored files are checked when they arrive and when they are sent, not in between.
 - Each board has its own connection and its own database. At most 64 are kept at a time.

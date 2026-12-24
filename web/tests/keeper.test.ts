@@ -4,8 +4,9 @@ import { contactName, decodeKeeper, keptBy, keptState } from '../src/lib/keeper/
 
 describe('presence of a keeper', () => {
   it('is read from what it says about itself', () => {
-    const keeper = { name: 'attic', missing: 2, full: false };
+    const keeper = { name: 'attic', missing: 2, nowhere: 1, full: false };
     expect(decodeKeeper({ keeper })).toEqual(keeper);
+    expect(decodeKeeper({ keeper: { ...keeper, nowhere: 'x' } })?.nowhere).toBe(0);
     for (const state of [
       null,
       { user: { name: 'Ana' } },
@@ -21,14 +22,16 @@ describe('presence of a keeper', () => {
 
   it('is described in words', () => {
     const [attic, office] = [
-      { name: 'attic', missing: 0, full: false },
-      { name: 'office', missing: 3, full: false },
+      { name: 'attic', missing: 0, nowhere: 0, full: false },
+      { name: 'office', missing: 3, nowhere: 0, full: false },
     ];
     expect(contactName(attic)).toBe('attic (keeper)');
     // Longer names would not be read back from storage.
     expect(contactName({ ...attic, name: 'x'.repeat(40) })).toHaveLength(40);
     expect(keptBy([office, attic, attic])).toBe('attic and office');
     expect(keptState([office, attic])).toContain('at any time');
+    expect(keptState([attic])).not.toContain('missing');
+    expect(keptState([{ ...attic, nowhere: 2 }])).toContain('2 files are missing');
     expect(keptState([office])).toContain('still copying 3 files');
     expect(keptState([{ ...office, missing: 1, full: true }])).toContain('no room for one file');
   });
