@@ -5,6 +5,7 @@
   import CommentsPanel from './comments/CommentsPanel.svelte';
   import Invitation from './comments/Invitation.svelte';
   import GeneratePanel from './GeneratePanel.svelte';
+  import LinkedAsk from './linked/LinkedAsk.svelte';
   import Notices from './Notices.svelte';
   import SearchPanel from './SearchPanel.svelte';
   import Stage from './Stage.svelte';
@@ -52,4 +53,5 @@
   <VersionsDialog id={props.workspace.versionsOf} />
 {/if}
 <SearchPanel bind:this={search} />
+<LinkedAsk />
 <Notices />
