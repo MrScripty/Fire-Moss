@@ -1,5 +1,6 @@
 <script lang="ts">
   import { getWorkspace } from '../lib/context';
+  import { RELEASES } from '../lib/keeper/api';
   import { makeImage, speak, writeText, type Work } from '../lib/pumas/api';
   import { fileName, itemText } from '../lib/save';
   import { messageOf } from '../lib/workspace.svelte';
@@ -158,6 +159,10 @@
       </li>
       <li>Connect, and allow access if the browser asks.</li>
     </ol>
+    <p class="fine instead">
+      <a href={RELEASES} target="_blank" rel="noreferrer">Fire Moss Keeper</a> can take the place of the
+      helper. It is an app that needs no Python, and also keeps your boards online.
+    </p>
     <form
       onsubmit={(event) => {
         event.preventDefault();
@@ -321,6 +326,10 @@
 
   .problem {
     color: var(--ember);
+  }
+
+  .instead {
+    margin-bottom: 16px;
   }
 
   .fine {

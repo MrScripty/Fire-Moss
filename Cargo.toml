@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/net", "crates/xtask"]
+members = ["crates/net", "crates/keeper", "crates/xtask"]
 # xtask pulls in a relay server for tests; plain `cargo build` should not.
 default-members = ["crates/net"]
 
@@ -21,3 +21,10 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = "debuginfo"
+
+# Optimised for speed, and a panic ends only the task that it happened in: one
+# broken board must not take the others down.
+[profile.keeper]
+inherits = "release"
+opt-level = 3
+panic = "unwind"

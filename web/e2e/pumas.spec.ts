@@ -1,7 +1,11 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { png } from './files';
+import { BUILD_MS, build } from './keeper';
 import { expect, test, together } from './people';
 import { APP_ORIGIN } from './ports';
 
@@ -58,71 +62,104 @@ function pretendToBePumas(): Server {
 }
 
 let server: Server;
-let helper: ChildProcess;
 let address = '';
+
+/** What stands between the page and Pumas. Both do the same. */
+const HELPERS = [
+  {
+    name: 'the Python helper',
+    start: async () => ({ command: 'python3', options: ['public/pumas-bridge.py'] }),
+  },
+  {
+    name: 'Fire Moss Keeper',
+    start: async (folder: string) => ({
+      command: await build('--bin', 'fire-moss-keeper'),
+      options: ['run', '--headless', '--data-folder', folder],
+    }),
+  },
+];
 
 test.beforeAll(async () => {
   server = pretendToBePumas();
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const { port } = server.address() as AddressInfo;
-  helper = spawn('python3', [
-    'public/pumas-bridge.py',
-    ...['--port', '0'],
-    ...['--pumas', `http://127.0.0.1:${port}`],
-    ...['--allow-origin', APP_ORIGIN],
-  ]);
-  address = await new Promise((resolve, reject) => {
-    helper.stdout!.on('data', (text) => {
-      const found = /Ready at (\S+)/.exec(String(text));
-      if (found) resolve(found[1]!);
-    });
-    helper.on('exit', () => reject(new Error('The helper did not start')));
-  });
 });
 
 test.afterAll(() => {
-  helper.kill();
   server.close();
 });
 
-test('what Pumas makes appears on the board for everyone', async ({ person }) => {
-  const [ana, ben] = await together(person);
-  await ana.page.getByRole('button', { name: 'Generate with Pumas' }).click();
-  const panel = ana.page.getByRole('complementary', { name: 'Generate with Pumas' });
-  await expect(panel.getByText(`--allow-origin ${APP_ORIGIN}`)).toBeVisible();
-  await panel.getByText('Address', { exact: true }).click();
-  await panel.getByLabel('Address of the helper').fill(address);
-  await panel.getByRole('button', { name: 'Connect to Pumas' }).click();
+for (const { name, start } of HELPERS) {
+  test.describe(`with ${name}`, () => {
+    let helper: ChildProcess;
+    let folder = '';
 
-  await expect(panel.getByLabel('Model')).toHaveValue('writer');
-  await panel.getByLabel('What to make').fill('About moss');
-  await panel.getByRole('button', { name: 'Write' }).click();
-  for (const { page } of [ana, ben]) {
-    await expect(page.getByRole('heading', { name: 'Moss' })).toBeVisible();
-    await expect(page.locator('strong')).toHaveText('grows');
-    await expect(page.getByText('slowly.')).toBeVisible();
-  }
+    test.beforeAll(async () => {
+      test.setTimeout(BUILD_MS);
+      folder = await mkdtemp(join(tmpdir(), 'fire-moss-pumas-'));
+      const { port } = server.address() as AddressInfo;
+      const { command, options } = await start(folder);
+      helper = spawn(command, [
+        ...options,
+        ...['--port', '0'],
+        ...['--pumas', `http://127.0.0.1:${port}`],
+        ...['--allow-origin', APP_ORIGIN],
+      ]);
+      address = await new Promise((resolve, reject) => {
+        helper.stdout!.on('data', (text) => {
+          const found = /Ready at (\S+)/.exec(String(text));
+          if (found) resolve(found[1]!);
+        });
+        helper.on('exit', () => reject(new Error('The helper did not start')));
+      });
+    });
 
-  await panel.getByText('Picture', { exact: true }).click();
-  await expect(panel.getByLabel('Model')).toHaveValue('painter');
-  await panel.getByLabel('What to make').fill('A mossy log');
-  await panel.getByRole('button', { name: 'Make picture' }).click();
-  await expect(ben.page.getByRole('img', { name: 'A mossy log.png' })).toBeVisible();
+    test.afterAll(async () => {
+      const gone = new Promise((resolve) => helper.once('exit', resolve));
+      helper.kill();
+      await gone;
+      await rm(folder, { recursive: true, force: true });
+    });
 
-  await panel.getByText('Speech', { exact: true }).click();
-  await panel.getByLabel('What to say').fill('Hello');
-  await panel.getByRole('button', { name: 'Speak' }).click();
-  await expect(panel.getByRole('alert')).toContainText('This version of Pumas Library cannot');
-  ana.problems.length = 0; // The browser logs the refusal as well.
+    test('what Pumas makes appears on the board for everyone', async ({ person }) => {
+      const [ana, ben] = await together(person);
+      await ana.page.getByRole('button', { name: 'Generate with Pumas' }).click();
+      const panel = ana.page.getByRole('complementary', { name: 'Generate with Pumas' });
+      await expect(panel.getByText(`--allow-origin ${APP_ORIGIN}`)).toBeVisible();
+      await panel.getByText('Address', { exact: true }).click();
+      await panel.getByLabel('Address of the helper').fill(address);
+      await panel.getByRole('button', { name: 'Connect to Pumas' }).click();
 
-  await panel.getByText('Text', { exact: true }).click();
-  await panel.getByLabel('What to make').fill('forever');
-  await panel.getByRole('button', { name: 'Write' }).click();
-  await expect(ben.page.getByRole('group', { name: /Note/ })).toHaveCount(2);
-  await panel.getByRole('button', { name: 'Stop' }).click();
-  await expect(panel.getByRole('button', { name: 'Write' })).toBeVisible();
-  await expect(panel.getByRole('alert')).toHaveCount(0);
-});
+      await expect(panel.getByLabel('Model')).toHaveValue('writer');
+      await panel.getByLabel('What to make').fill('About moss');
+      await panel.getByRole('button', { name: 'Write' }).click();
+      for (const { page } of [ana, ben]) {
+        await expect(page.getByRole('heading', { name: 'Moss' })).toBeVisible();
+        await expect(page.locator('strong')).toHaveText('grows');
+        await expect(page.getByText('slowly.')).toBeVisible();
+      }
+
+      await panel.getByText('Picture', { exact: true }).click();
+      await expect(panel.getByLabel('Model')).toHaveValue('painter');
+      await panel.getByLabel('What to make').fill('A mossy log');
+      await panel.getByRole('button', { name: 'Make picture' }).click();
+      await expect(ben.page.getByRole('img', { name: 'A mossy log.png' })).toBeVisible();
+
+      await panel.getByText('Speech', { exact: true }).click();
+      await panel.getByLabel('What to say').fill('Hello');
+      await panel.getByRole('button', { name: 'Speak' }).click();
+      await expect(panel.getByRole('alert')).toContainText('This version of Pumas Library cannot');
+      ana.problems.length = 0; // The browser logs the refusal as well.
+
+      await panel.getByText('Text', { exact: true }).click();
+      await panel.getByLabel('What to make').fill('forever');
+      await panel.getByRole('button', { name: 'Write' }).click();
+      await expect(ben.page.getByRole('group', { name: /Note/ })).toHaveCount(2);
+      await panel.getByRole('button', { name: 'Stop' }).click();
+      await expect(panel.getByRole('button', { name: 'Write' })).toBeVisible();
+      await expect(panel.getByRole('alert')).toHaveCount(0);
+    });
+  });
+}
 
 test('a missing helper is explained', async ({ person }) => {
   const ana = await person('Ana');

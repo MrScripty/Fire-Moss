@@ -11,6 +11,9 @@
   let absent = $state.raw<Absent[]>([]);
   const welcome = new SvelteSet<string>();
   let problem = $state('');
+  const { keepers } = workspace.people;
+  /** Those that keep the board online now and are to go on. */
+  const keeping = new SvelteSet<string>();
 
   const dates = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
   const action = $derived(removed ? `Remove ${removed.name}` : 'Replace the link');
@@ -21,13 +24,16 @@
     absent = workspace.absent();
     // Nobody by default: the same person may have been here from another device.
     welcome.clear();
+    // Whoever is removed may be the one who runs it, so then it takes a decision.
+    keeping.clear();
+    if (!removed) for (const id of keepers.keys()) keeping.add(id);
     problem = '';
     dialog.showModal();
   }
 
   function replace() {
     try {
-      workspace.replaceLink(removed ? [removed.peer] : [], [...welcome]);
+      workspace.replaceLink(removed ? [removed.peer] : [], [...welcome, ...keeping]);
     } catch (error) {
       problem = messageOf(error, 'The link could not be replaced');
       return;
@@ -48,6 +54,29 @@
     <p>
       {removed.name} keeps what is on the board now, but gets nothing that is added or changed later.
     </p>
+  {/if}
+
+  {#if keepers.size > 0}
+    <fieldset>
+      <legend>Which computers may go on keeping it online?</legend>
+      <p>
+        Whoever runs one gets the new link with it.
+        {#if removed}Tick only those that do not belong to {removed.name}.{/if}
+      </p>
+      <div class="list">
+        {#each keepers as [id, { name }] (id)}
+          <label>
+            <input
+              type="checkbox"
+              checked={keeping.has(id)}
+              onchange={(event) =>
+                event.currentTarget.checked ? keeping.add(id) : keeping.delete(id)}
+            />
+            <span class="name">{name}</span>
+          </label>
+        {/each}
+      </div>
+    </fieldset>
   {/if}
 
   {#if absent.length > 0}

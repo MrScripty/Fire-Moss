@@ -383,6 +383,11 @@ export class Links extends Emitter<LinkEvents> {
     return null;
   }
 
+  /** Gives up on a direct link to a member that never uses one. */
+  drop(peer: string): void {
+    this.#remove(peer);
+  }
+
   #remove(peer: string): void {
     const link = this.#links.get(peer);
     if (!link) return;

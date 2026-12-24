@@ -380,6 +380,7 @@ mod tests {
             bootstrap,
             relay: RelayChoice::Disabled,
             lookup_service: None,
+            store: None,
         })
         .await
         .expect("node starts")

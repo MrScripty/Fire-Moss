@@ -180,6 +180,7 @@ impl RoomNode {
             bootstrap: invite.peers,
             relay,
             lookup_service,
+            store: None,
         })
         .await
         .map_err(js_error)?;
@@ -193,10 +194,13 @@ impl RoomNode {
         self.node.id().to_string()
     }
 
-    /// `undefined` when we may not give that much away.
-    pub fn invite(&self, can_edit: bool) -> Option<String> {
+    /// `undefined` when we may not give that much away. The members `first` are
+    /// named before others, as an invite has room for a few only.
+    pub fn invite(&self, can_edit: bool, first: Vec<String>) -> Option<String> {
+        let first: Vec<_> = first.iter().filter_map(|id| id.parse().ok()).collect();
         let role = if can_edit { Role::Editor } else { Role::Viewer };
-        self.node.invite(role).map(|invite| invite.encode())
+        let invite = self.node.invite_naming(role, &first)?;
+        Some(invite.encode())
     }
 
     /// To be stored with the invite after each `peer-up` and `moved`.

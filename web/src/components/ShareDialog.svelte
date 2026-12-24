@@ -1,6 +1,6 @@
 <script lang="ts">
   import { getWorkspace } from '../lib/context';
-  import { boardUrl } from '../lib/route';
+  import KeepOnline from './KeepOnline.svelte';
   import ReplaceLinkDialog from './ReplaceLinkDialog.svelte';
 
   const workspace = getWorkspace();
@@ -11,11 +11,12 @@
   let kind = $state<'edit' | 'look'>(canEdit ? 'edit' : 'look');
   /**
    * Has our address only once we are online, so it is made again then, and
-   * after the link was replaced.
+   * after the link was replaced. The same goes for a keeper, which is who will
+   * answer when everyone has left.
    */
   const link = $derived.by(() => {
     void [workspace.online, workspace.bare];
-    return shown ? boardUrl(workspace.session.invite(kind === 'edit')) : '';
+    return shown ? workspace.link(kind === 'edit') : '';
   });
   /** The link that was copied, so that the button is right about another one. */
   let copied = $state('');
@@ -57,7 +58,9 @@
       Anyone with this link can see the board, save its files and join the voice chat, but not
       change anything.
     {/if}
-    Someone who can edit needs to have the board open for a new person to receive its contents.
+    {#if people.keeping.length === 0}
+      Someone who can edit needs to have the board open for a new person to receive its contents.
+    {/if}
   </p>
   <label class="field">
     <span>Invite link</span>
@@ -99,6 +102,7 @@
       </div>
     </section>
   {/if}
+  {#if shown && (canEdit || people.keeping.length > 0)}<KeepOnline />{/if}
 </dialog>
 
 {#if canEdit}

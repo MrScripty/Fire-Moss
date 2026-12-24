@@ -38,6 +38,7 @@ pub async fn return_as(
         bootstrap,
         relay: RelayChoice::Disabled,
         lookup_service: None,
+        store: None,
     })
     .await
     .expect("node starts")

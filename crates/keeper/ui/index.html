@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Fire Moss Keeper</title>
+    <link rel="icon" href="/icon.svg" />
+    <link rel="stylesheet" href="/app.css" />
+    <link rel="stylesheet" href="/keeper.css" />
+    <script type="module" src="/keeper.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="/icon.svg" alt="" width="36" height="36" />
+        <div>
+          <h1>Fire Moss Keeper</h1>
+          <p id="summary" role="status">Looking for the keeper</p>
+        </div>
+      </header>
+
+      <p id="notice" class="notice" role="alert" hidden></p>
+
+      <div id="content" hidden>
+        <section id="asks" aria-label="Questions from websites"></section>
+
+        <section aria-labelledby="boards-title">
+          <h2 id="boards-title">Boards</h2>
+          <ul id="boards"></ul>
+          <p id="no-boards" class="soft">
+            Nothing is kept online yet. Open a board, choose Invite, and paste its link here.
+          </p>
+          <form id="add">
+            <label class="field">
+              <span>Keep another board online</span>
+              <input
+                name="link"
+                required
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="Paste an invite link"
+              />
+            </label>
+            <button class="button primary">Keep online</button>
+          </form>
+        </section>
+
+        <section aria-labelledby="storage-title">
+          <h2 id="storage-title">Storage</h2>
+          <meter id="used" min="0" aria-labelledby="storage-title" aria-describedby="usage"></meter>
+          <p id="usage" class="soft"></p>
+          <form id="limit" class="inline">
+            <label class="field">
+              <span>Most to use, in GB</span>
+              <input name="limit" type="number" min="0.1" step="any" required />
+            </label>
+            <button class="button">Save limit</button>
+          </form>
+        </section>
+
+        <section aria-labelledby="pumas-title">
+          <h2 id="pumas-title">Pumas Library</h2>
+          <label class="switch">
+            <input id="pumas" type="checkbox" />
+            <span>
+              Let the Fire Moss website use Pumas on this computer
+              <small id="pumas-state"></small>
+            </span>
+          </label>
+        </section>
+
+        <section aria-labelledby="settings-title">
+          <h2 id="settings-title">This computer</h2>
+          <form id="name" class="inline">
+            <label class="field">
+              <span>Name that others see</span>
+              <input name="name" required maxlength="40" autocomplete="off" />
+            </label>
+            <button class="button">Save name</button>
+          </form>
+          <label class="switch" id="autostart-row">
+            <input id="autostart" type="checkbox" />
+            <span>
+              Start when I log in
+              <small>Boards are only kept online while this computer is on and awake.</small>
+            </span>
+          </label>
+          <div id="sites-row">
+            <h3>Websites that may add boards without asking</h3>
+            <ul id="sites"></ul>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <dialog id="stop" class="panel" aria-labelledby="stop-title">
+      <h2 id="stop-title">Stop keeping this board online?</h2>
+      <p id="stop-text"></p>
+      <div class="actions">
+        <button class="button primary" value="keep">Stop and keep the copy</button>
+        <button class="button danger" value="delete">Stop and delete the copy</button>
+        <button class="button" value="">Cancel</button>
+      </div>
+    </dialog>
+
+    <dialog id="delete" class="panel" aria-labelledby="delete-title">
+      <h2 id="delete-title">Delete the copy of this board?</h2>
+      <p id="delete-text"></p>
+      <div class="actions">
+        <button class="button danger" value="delete">Delete the copy</button>
+        <button class="button" value="">Cancel</button>
+      </div>
+    </dialog>
+  </body>
+</html>
