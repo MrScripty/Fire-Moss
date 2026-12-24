@@ -9,6 +9,7 @@
   import Stage from './Stage.svelte';
   import Toolbar from './Toolbar.svelte';
   import TopBar from './TopBar.svelte';
+  import VersionsDialog from './versions/VersionsDialog.svelte';
 
   // Mounted afresh for each board, so capturing the first value is intended.
   const props: { workspace: Workspace; onLeave: () => void } = $props();
@@ -45,4 +46,7 @@
   <CommentsPanel />
 {/if}
 <Invitation />
+{#if props.workspace.versionsOf}
+  <VersionsDialog id={props.workspace.versionsOf} />
+{/if}
 <Notices />

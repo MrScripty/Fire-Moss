@@ -83,6 +83,8 @@ export class Workspace {
   dropTarget = $state<string | null>(null);
   /** The file whose versions are being looked at, by oneself. */
   versionsOf = $state<string | null>(null);
+  /** The version to start with, or null for the one on the board. */
+  versionAsked: string | null = null;
   /** Formats the note being written. */
   formatter = $state.raw<((format: Format) => void) | null>(null);
   /** The note that generated text is being written into. */
@@ -353,6 +355,11 @@ export class Workspace {
       }
     }
     if (added.length > 0) this.select(added);
+  }
+
+  lookAtVersion(id: string, version: string): void {
+    this.versionAsked = version;
+    this.versionsOf = id;
   }
 
   /** Rejects when the file is damaged, or not of the same kind. */

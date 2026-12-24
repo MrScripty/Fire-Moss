@@ -49,6 +49,9 @@ while it is open.
 offers files that are in memory, so someone reached through a relay asks for a file that nobody offered
 (`asset-wanted`), and whoever has it saved gets it ready.
 
+**A comment leads back to the version it was made on.** It stores the hash of the file, so the version is found by
+that, and nothing about versions is stored with comments.
+
 ## Alternatives
 
 - _One list of versions beside the items_, in a root type of its own. Deleting, copying and undoing an item would

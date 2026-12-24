@@ -22,6 +22,7 @@
   import { areaAroundSelection, areaGesture } from '../lib/canvas/area-gestures';
   import { isBox, isLine } from '../lib/board/items';
   import { Move } from '../lib/board/move';
+  import { dropChoice, type DropChoice } from '../lib/versions/drop';
   import { overlaps, strokePath, type Corner } from '../lib/canvas/geometry';
   import { commentGesture } from '../lib/comments/gesture';
   import { inkColor } from './ink';
@@ -32,6 +33,7 @@
   import Cursors from './Cursors.svelte';
   import ItemView from './ItemView.svelte';
   import SelectionFrame from './SelectionFrame.svelte';
+  import DropHalves from './versions/DropHalves.svelte';
 
   const workspace = getWorkspace();
   const { camera, people, items, selection } = workspace;
@@ -49,6 +51,8 @@
   let spaceHeld = $state(false);
   let panning = $state(false);
   let dropping = $state(false);
+  /** What a file from the computer can become on the one it is held over. */
+  let choice = $state.raw<DropChoice | null>(null);
 
   let gesture: Gesture | null = null;
   const pointers = new Map<number, PointerInfo>();
@@ -294,7 +298,14 @@
     event.preventDefault();
     dropping = false;
     const { x, y } = dropPoint(event);
-    void workspace.addFiles([...(event.dataTransfer?.files ?? [])], x, y);
+    const files = [...(event.dataTransfer?.files ?? [])];
+    const chosen = dropChoice(event, stage, items, choice);
+    choice = null;
+    if (chosen?.half === 'version' && files[0]) {
+      void workspace.tryVersion(chosen.file.id, files[0]);
+    } else {
+      void workspace.addFiles(files, x, y, chosen?.beside.id);
+    }
   }
 
   function isTyping(target: EventTarget | null): boolean {
@@ -496,8 +507,13 @@
   ondragover={(event) => {
     event.preventDefault();
     dropping = true;
+    choice = dropChoice(event, stage, items, choice);
   }}
-  ondragleave={() => (dropping = false)}
+  ondragleave={(event) => {
+    dropping = false;
+    const to = event.relatedTarget;
+    if (!(to instanceof Node && stage.contains(to))) choice = null;
+  }}
   {ondrop}
 >
   <Backdrop kind={workspace.backdrop} x={camera.x} y={camera.y} zoom={camera.zoom} />
@@ -539,6 +555,7 @@
   <SelectionFrame target={draft?.kind === 'shape' ? draft.target : null} />
   <CommentLayer />
   <Cursors />
+  {#if choice}<DropHalves {choice} />{/if}
 
   {#if items.size === 0 && !draft}
     <div class="empty">

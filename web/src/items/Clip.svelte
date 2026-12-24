@@ -9,7 +9,8 @@
 
   /** Playing, pausing and seeking happen for everyone on the board at once. */
   const { item }: { item: MediaItem } = $props();
-  const { assets, board, comments } = getWorkspace();
+  const workspace = getWorkspace();
+  const { assets, board, comments } = workspace;
   /** Correcting less than this while playing would be heard as a stutter. */
   const MAX_DRIFT_S = 0.4;
   const MAX_PAUSED_DRIFT_S = 0.05;
@@ -59,6 +60,8 @@
 
   // Compared by value: other edits to the item must not disturb playback.
   const shared = $derived(JSON.stringify(item.playback));
+  /** So that the board is not heard through versions that are being compared. */
+  const muted = $derived(workspace.versionsOf !== null);
   const playing = $derived(alone ? alone.playing : item.playback.playing && !ended);
 
   $effect(() => {
@@ -203,11 +206,17 @@
             const { videoWidth: w, videoHeight: h } = currentTarget as HTMLVideoElement;
             aspect = h > 0 ? w / h : 0;
           }}
+          {muted}
           {...events}
         ></video>
       {:else}
         <span class="name">{item.name}</span>
-        <audio bind:this={media} src={assets.url(item.asset, item.mime)} preload="auto" {...events}
+        <audio
+          bind:this={media}
+          src={assets.url(item.asset, item.mime)}
+          preload="auto"
+          {muted}
+          {...events}
         ></audio>
       {/if}
       <div class="controls" data-interactive>

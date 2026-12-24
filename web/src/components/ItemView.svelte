@@ -8,8 +8,9 @@
   import Note from '../items/Note.svelte';
   import Picture from '../items/Picture.svelte';
   import Screen from '../items/Screen.svelte';
-  import type { FileLikeType, Item } from '../lib/board/items';
+  import { isFileLike, type FileLikeType, type Item } from '../lib/board/items';
   import { getWorkspace } from '../lib/context';
+  import VersionTab from './versions/VersionTab.svelte';
 
   const { item }: { item: Item } = $props();
   const workspace = getWorkspace();
@@ -81,7 +82,8 @@
   {:else if item.type === 'image'}
     <Picture {item} />
   {:else if item.type === 'audio' || item.type === 'video'}
-    <Clip {item} />
+    <!-- Another version starts with a player of its own. -->
+    {#key item.asset}<Clip {item} />{/key}
   {:else if item.type === 'model'}
     <Model {item} />
   {:else if item.type === 'file'}
@@ -93,6 +95,7 @@
   {:else if item.type === 'area'}
     <Area {item} />
   {/if}
+  {#if isFileLike(item) && item.versions.length > 1}<VersionTab {item} />{/if}
 </div>
 
 <style>

@@ -11,6 +11,7 @@ On a board you can:
 - draw freehand, and build diagrams from labelled shapes and arrows that stay connected
 - drop in pictures, audio (MP3 and others), video, 3D models (`.glb`, `.stl`, `.obj`) and any other file
 - drag files of one kind onto each other to collect them in a gallery
+- put a newer version of a file in the place of the old one, and compare the two
 - divide a large board into named areas, and send someone a link that opens it right there
 - save any file, or all of them at once, to your computer
 - comment on an area of a picture, a moment in a clip, a spot on a 3D model or a cell, and talk it over
@@ -56,6 +57,13 @@ key.
   as on the open board. Deleting an area keeps what is in it; **Delete with contents** does not. Titles
   keep their size when you zoom out. **Copy link** makes an invite that opens the board at that area.
 - **Galleries:** drop a file onto another of the same kind. Hold Alt to only move it.
+- **Versions:** drag a file from your computer onto one of the same kind and let go on **New version**, or select
+  the file on the board and choose **New version**. It takes the place, size and connections of the old one for
+  everyone, and undo takes it back. The tab above a file opens its versions: look at an earlier one, bring it
+  back, save it, note what changed, or compare two. Mixes play on while you switch between A and B, and are played
+  equally loud unless you turn that off; pictures lie beside or over each other; videos and 3D models
+  move together. Only you see what you compare. Earlier versions are downloaded when you look at them, and
+  a saved copy of the board includes them all.
 - **Spreadsheets:** start a cell with `=`, as in `=SUM(B2:B9)`. Clicking or dragging over cells while
   typing a formula fills in their names. There are functions for totals (`SUM`, `AVERAGE`, `MIN`,
   `MAX`, `COUNT`, `COUNTA`, `MEDIAN`, `STDEV`, `PRODUCT`), conditions (`IF`, `IFERROR`, `AND`, `OR`,
@@ -149,7 +157,8 @@ Why it is built this way is recorded in `docs/decisions`:
 [peer to peer in the browser](docs/decisions/0001-peer-to-peer-in-the-browser.md),
 [content on the board](docs/decisions/0002-content-on-the-board.md),
 [reaching Pumas Library](docs/decisions/0003-reaching-pumas-library.md),
-[comments](docs/decisions/0006-comments.md) and
+[comments](docs/decisions/0006-comments.md),
+[versions of files](docs/decisions/0007-versions-of-files.md) and
 [finding your way on a large board](docs/decisions/0009-finding-your-way.md).
 
 ### Publishing
