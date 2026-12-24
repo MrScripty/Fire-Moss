@@ -2,7 +2,8 @@
 
 An endless board that a group of people edit together in real time, in the browser. Browsers connect
 to each other with [iroh](https://www.iroh.computer/) and WebRTC. There is no application server, no
-account, and no copy of your board anywhere but in the browsers of the people who opened it.
+account, and no copy of your board anywhere but in the browsers of the people who opened it, and in a
+[keeper](#keeping-a-board-online) if one of them runs one.
 
 On a board you can:
 
@@ -46,7 +47,8 @@ carries on. People who are away get it when they come back if you tick them; oth
 A board is saved in your browser and is still there when you come back, even if nobody else is
 around. Changes made apart are merged when people meet again. Two things follow from having no server:
 
-- A new person receives the board from someone who can edit and has it open. If nobody does, they wait.
+- A new person receives the board from someone who can edit and has it open. If nobody does, they
+  wait, unless someone [keeps the board online](#keeping-a-board-online).
 - Clearing your browser's data deletes your copy. **Board settings → Save a copy** writes a
   `.firemoss` file that can be opened as a new board.
 
@@ -107,6 +109,80 @@ key.
   Chrome and Edge from version 141 leave those out. Where a browser cannot, the shared sound pauses while
   someone else in the voice chat is unmuted. The sound of a single browser tab never has this problem.
 
+## Keeping a board online
+
+Fire Moss Keeper is a small app that stays in your boards while nobody has them open, so that a link works
+at any hour. It runs on a computer that is always on: one at home, or a cheap server. It is optional, and
+members see "Kept online by" and its name in the top bar.
+
+1. Download it from the [releases page](https://github.com/MrScripty/Fire-Moss/releases), unpack it, and
+   start it. Until there is a first release, build it with
+   `cargo build --profile keeper -p fire-moss-keeper`; it is then in `target/keeper`.
+2. Its page opens in your browser. Leave the app itself running.
+3. On a board, choose **Invite → Keep online**, and agree on the keeper's page. Or paste an invite link
+   there, which also works when the keeper runs on another computer.
+
+The programs are not signed, so your system warns about them the first time. macOS says that it cannot
+check the app: open **System Settings → Privacy & Security** and choose **Open Anyway**. Windows says that
+it protected your PC: choose **More info → Run anyway**. Compare the file with `SHA256SUMS` on the
+releases page if you want to be sure that it is the one built there.
+
+What to know about it:
+
+- It holds a **full copy of each board and its files**, not encrypted, readable for whoever can use your
+  account on that computer. It also stores the invite links, which are as secret as the boards.
+- Everything stays in one folder: `~/.local/share/fire-moss-keeper` on Linux,
+  `~/Library/Application Support/Fire Moss Keeper` on macOS, `%LOCALAPPDATA%\Fire Moss Keeper` on Windows.
+- It uses up to 10 GB unless you change that on its page, and leaves 500 MB of the disk free. When it is
+  full it says so and takes no more files. It never deletes anything to make room.
+- Files that were removed from a board stay, because someone may undo that. **Free** on the keeper's page
+  deletes them.
+- It keeps the newest state, not a history, and passes on deletions like everyone else does. It is no
+  replacement for **Board settings → Save a copy**.
+- Files from a keeper come through a relay unless another member has them too, so large ones take longer.
+
+It also does what the [Pumas helper](#generating-with-pumas-library) does, on the same address, so you need
+only one of the two.
+
+### Without a screen
+
+```bash
+fire-moss-keeper run --headless    # start without opening a browser
+fire-moss-keeper add -             # then paste an invite link, which keeps it out of the shell history
+fire-moss-keeper list
+fire-moss-keeper remove 1a2b3c4d   # the start of an id from the list; the copy stays
+fire-moss-keeper open --print      # the address of its page, for one browser, for ten minutes
+```
+
+All of them accept `--data-folder`. See `fire-moss-keeper run --help` for the rest. On a server with systemd,
+save this as `/etc/systemd/system/fire-moss-keeper.service` and run
+`sudo systemctl enable --now fire-moss-keeper`:
+
+```ini
+[Unit]
+Description=Fire Moss Keeper
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/fire-moss-keeper run --headless --data-folder /var/lib/fire-moss-keeper
+DynamicUser=yes
+StateDirectory=fire-moss-keeper
+StateDirectoryMode=0700
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Add boards with `sudo fire-moss-keeper add - --data-folder /var/lib/fire-moss-keeper`. The smallest server you
+can rent is enough for a few boards. No port has to be opened. Its page is only reachable on the server
+itself; to see it from elsewhere, forward the port with `ssh -L 8317:127.0.0.1:8317 your.server`.
+
 ## Generating with Pumas Library
 
 Someone who runs [Pumas Library](https://github.com/MrScripty/Pumas-Library) can use its models from a
@@ -121,6 +197,8 @@ content. It needs Python 3.9 or later and nothing else.
 3. Run `python3 pumas-bridge.py` (on Windows, `py pumas-bridge.py`), and leave it running.
 4. Choose **Connect to Pumas**. Chrome and Firefox ask whether the site may reach apps on your
    computer; allow it.
+
+[Fire Moss Keeper](#keeping-a-board-online) can take the helper's place, and needs no Python.
 
 If you serve Fire Moss from another address, add `--allow-origin https://your.address`. Speech needs a
 version of Pumas Library later than 0.8.2.
@@ -176,6 +254,7 @@ Opening the app with `?relay=http://localhost:3340/` uses only that relay and no
 | Path | |
 | --- | --- |
 | `crates/net` | Rooms, roles, replacing links, the peer mesh and file transfer, on iroh. Compiled to WebAssembly |
+| `crates/keeper` | Fire Moss Keeper: `board.rs` keeps one board, `keeper.rs` all of them, `server` and `ui` are its page, and `pumas` finds and talks to Pumas Library |
 | `crates/xtask` | Build and test tooling |
 | `web/src/lib` | Board document, sync, presence, voice, storage. No interface code |
 | `web/src/items` | How each kind of item looks and behaves |
@@ -187,6 +266,7 @@ Why it is built this way is recorded in `docs/decisions`:
 [content on the board](docs/decisions/0002-content-on-the-board.md),
 [reaching Pumas Library](docs/decisions/0003-reaching-pumas-library.md),
 [who can do what](docs/decisions/0004-who-can-do-what.md),
+[keeping boards online](docs/decisions/0005-keeping-boards-online.md),
 [comments](docs/decisions/0006-comments.md),
 [versions of files](docs/decisions/0007-versions-of-files.md),
 [board history](docs/decisions/0008-board-history.md) and
@@ -196,6 +276,10 @@ Why it is built this way is recorded in `docs/decisions`:
 
 `.github/workflows/ci.yml` checks every push and pull request, and publishes `main` to GitHub Pages.
 Enable it once under **Settings → Pages → Source: GitHub Actions**.
+
+`.github/workflows/keeper-release.yml` builds Fire Moss Keeper for Linux, macOS and Windows and attaches the
+programs to a GitHub release when a tag like `keeper-v0.1.0` is pushed. The number has to match
+`crates/keeper/Cargo.toml`.
 
 ## Licence
 

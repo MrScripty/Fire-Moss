@@ -75,6 +75,23 @@ jobs:
         with:
           path: web/dist
 
+  keeper:
+    name: Keeper on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Linux is part of the check above.
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo test -p fire-moss-keeper --locked
+
   publish:
     needs: check
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

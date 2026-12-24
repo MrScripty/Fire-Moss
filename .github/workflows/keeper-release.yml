@@ -1,0 +1,101 @@
+name: Release Fire Moss Keeper
+
+on:
+  push:
+    tags: ['keeper-v*']
+  # Builds everything without releasing it, when how it is built changes.
+  pull_request:
+    paths: ['.github/workflows/keeper-release.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build for ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Built with musl, so that one file runs on every distribution.
+          - { name: linux-x86_64, target: x86_64-unknown-linux-musl, os: ubuntu-latest }
+          - { name: linux-arm64, target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm }
+          - { name: macos-arm64, target: aarch64-apple-darwin, os: macos-latest }
+          - { name: macos-x86_64, target: x86_64-apple-darwin, os: macos-latest }
+          - { name: windows-x86_64, target: x86_64-pc-windows-msvc, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add ${{ matrix.target }}
+      - name: Provide a C compiler for musl
+        if: endsWith(matrix.target, '-musl')
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes musl-tools
+      - name: Build
+        run: cargo build --locked --profile keeper -p fire-moss-keeper --target ${{ matrix.target }}
+        env:
+          # Without this, Windows needs a runtime that not everyone has.
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+      - name: Start it once
+        # Intel programs run on the Arm machine as well, through Rosetta.
+        shell: bash
+        run: target/${{ matrix.target }}/keeper/fire-moss-keeper --version
+      - name: Pack
+        shell: bash
+        run: |
+          folder="fire-moss-keeper-${{ matrix.name }}"
+          mkdir "$folder" packed
+          cp LICENSE "$folder"
+          cp crates/keeper/ui/instrument-sans.LICENSE "$folder/FONT-LICENSE"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            cp "target/${{ matrix.target }}/keeper/fire-moss-keeper.exe" "$folder"
+            7z a "packed/$folder.zip" "$folder"
+          else
+            cp "target/${{ matrix.target }}/keeper/fire-moss-keeper" "$folder"
+            tar -czf "packed/$folder.tar.gz" "$folder"
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: packed
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check that the tag names the version that was built
+        run: grep -qx "version = \"${TAG#keeper-v}\"" crates/keeper/Cargo.toml
+      - uses: actions/download-artifact@v8
+        with:
+          path: packed
+          merge-multiple: true
+      - name: Publish
+        run: |
+          cd packed
+          sha256sum fire-moss-keeper-* > SHA256SUMS
+          cat > notes.md <<'NOTES'
+          Fire Moss Keeper stays in your boards while nobody has them open, and connects the website to Pumas Library.
+
+          Unpack it and start `fire-moss-keeper`. Its page opens in your browser. The programs are not signed, so macOS and Windows warn about them: the README says what to choose.
+          NOTES
+          gh release create "$TAG" --verify-tag --title "Fire Moss Keeper ${TAG#keeper-v}" \
+            --notes-file notes.md fire-moss-keeper-* SHA256SUMS
