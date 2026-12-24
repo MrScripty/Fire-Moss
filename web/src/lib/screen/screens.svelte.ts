@@ -217,7 +217,7 @@ export class Screens {
   async #sendFrames(): Promise<void> {
     const now = performance.now();
     const ready = [...this.#session.peers].filter((peer) => {
-      if (this.#links.isDirect(peer)) return false;
+      if (this.#links.isDirect(peer) || this.#people.keepers.has(peer)) return false;
       return now - (this.#unconfirmed.get(peer) ?? -Infinity) > FRAME_TIMEOUT_MS;
     });
     if (ready.length === 0) return;

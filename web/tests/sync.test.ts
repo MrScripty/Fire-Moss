@@ -118,4 +118,17 @@ describe('presence', () => {
       pointer: { x: 1, y: 1 },
     });
   });
+
+  it('tells what keeps the board online apart from the people', () => {
+    const network = new Network();
+    const [a, attic] = [person(network, 'a'), person(network, 'attic')];
+    attic.people.awareness.setLocalState({ keeper: { name: 'attic', missing: 1, full: false } });
+    network.connect('a', 'attic');
+    vi.advanceTimersByTime(100);
+    expect(a.people.others.size).toBe(0);
+    expect(a.people.keepers.get('attic')).toEqual({ name: 'attic', missing: 1, full: false });
+    expect(a.people.awareness.getStates().size).toBe(1);
+    network.disconnect('a', 'attic');
+    expect(a.people.keepers.size).toBe(0);
+  });
 });

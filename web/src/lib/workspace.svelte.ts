@@ -332,6 +332,7 @@ export class Workspace {
           this.voice.reconcile();
           const name = this.people.others.get(peer)?.user.name;
           if (name && this.contacts.meet(peer, name)) this.#store(CONTACTS);
+          if (this.people.keepers.has(peer)) this.links.drop(peer);
           return;
         }
         if (message.kind !== 'control') return;

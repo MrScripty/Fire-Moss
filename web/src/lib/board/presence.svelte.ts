@@ -16,6 +16,7 @@ import {
 import type * as Y from 'yjs';
 import { finite, hexColor, isRecord, text } from '../decode';
 import type { Rect } from '../canvas/geometry';
+import { decodeKeeper, type Keeper } from '../keeper/presence';
 import type { Channel } from './sync';
 
 export interface User {
@@ -167,6 +168,8 @@ function readClaims(update: Uint8Array): Claim[] {
 export class People {
   /** Everyone else, by endpoint id. */
   readonly others = new SvelteMap<string, Person>();
+  /** Apps that keep the board online, by endpoint id. They are not people. */
+  readonly keepers = new SvelteMap<string, Keeper>();
   readonly awareness: Awareness;
   #channel: Channel;
   /** Which Yjs client each peer speaks for. */
@@ -217,6 +220,12 @@ export class People {
   #receive(peer: string, data: Uint8Array): void {
     const [claim, ...rest] = readClaims(data);
     if (!claim || rest.length > 0 || claim.client === this.awareness.clientID) return;
+    const keeper = decodeKeeper(claim.state);
+    if (keeper) {
+      this.#forget(peer);
+      this.keepers.set(peer, keeper);
+      return;
+    }
     const presence = decodePresence(claim.state);
     if (!presence) return;
     const taken = [...this.#clients].some(([id, c]) => c === claim.client && id !== peer);
@@ -235,12 +244,14 @@ export class People {
     };
     const linked = (canEdit && presence.linked) || [];
     this.others.set(peer, { ...presence, screen, presenting, linked, canEdit });
+    this.keepers.delete(peer);
   }
 
   #forget(peer: string): void {
     const client = this.#clients.get(peer);
     this.#clients.delete(peer);
     this.others.delete(peer);
+    this.keepers.delete(peer);
     if (client !== undefined) removeAwarenessStates(this.awareness, [client], 'remote');
   }
 

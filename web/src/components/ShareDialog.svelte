@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getWorkspace } from '../lib/context';
   import { boardUrl } from '../lib/route';
+  import KeepOnline from './KeepOnline.svelte';
   import ReplaceLinkDialog from './ReplaceLinkDialog.svelte';
 
   const workspace = getWorkspace();
@@ -11,10 +12,11 @@
   let kind = $state<'edit' | 'look'>(canEdit ? 'edit' : 'look');
   /**
    * Has our address only once we are online, so it is made again then, and
-   * after the link was replaced.
+   * after the link was replaced. The same goes for a keeper, which is who will
+   * answer when everyone has left.
    */
   const link = $derived.by(() => {
-    void [workspace.online, workspace.bare];
+    void [workspace.online, workspace.bare, people.keepers.size];
     return shown ? boardUrl(workspace.session.invite(kind === 'edit')) : '';
   });
   /** The link that was copied, so that the button is right about another one. */
@@ -99,6 +101,7 @@
       </div>
     </section>
   {/if}
+  {#if shown}<KeepOnline {link} />{/if}
 </dialog>
 
 {#if canEdit}

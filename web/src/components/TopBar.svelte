@@ -1,5 +1,6 @@
 <script lang="ts">
   import { getWorkspace } from '../lib/context';
+  import { keptBy, keptState } from '../lib/keeper/presence';
   import { messageOf } from '../lib/workspace.svelte';
   import { canShareScreen } from '../lib/screen/screens.svelte';
   import BoardMenu from './BoardMenu.svelte';
@@ -19,6 +20,7 @@
   let files: FilesDialog;
   let present: PresentDialog;
 
+  const keepers = $derived([...people.keepers.values()]);
   const crowd = $derived([...people.others]);
   const status = $derived.by(() => {
     if (crowd.length === 1) return '1 other person here';
@@ -132,6 +134,12 @@
 
 <div class="bar panel right" data-panel="top">
   <span class="status" role="status">{status}</span>
+  {#if keepers.length > 0}
+    <span class="kept" title={keptState(keepers)}>
+      <span class="light" aria-hidden="true"></span>
+      <span class="keeper">Kept online by {keptBy(keepers)}</span>
+    </span>
+  {/if}
   <ul aria-label="People here">
     {#each crowd as [peer, person] (peer)}
       <li>
@@ -275,6 +283,30 @@
     white-space: nowrap;
   }
 
+  .kept {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    max-width: 230px;
+    padding-left: 10px;
+    font-size: 13.5px;
+    color: var(--text-soft);
+    white-space: nowrap;
+  }
+
+  .keeper {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .light {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
   ul {
     display: flex;
     gap: 4px;
@@ -347,6 +379,16 @@
     }
     .title {
       width: 120px;
+    }
+    /* The light stays. What it means is read out, and shown under Invite. */
+    .kept {
+      padding: 0 6px 0 10px;
+    }
+    .keeper {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      clip-path: inset(50%);
     }
   }
 
