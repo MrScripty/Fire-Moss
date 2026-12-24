@@ -5,7 +5,7 @@
  * have their own layout. Everything is decoded into checked values here, so
  * the rest of the app never touches raw peer data.
  */
-import { finite, hexColor, isRecord, oneOf, text } from '../decode';
+import { assetHash, finite, hexColor, isRecord, oneOf, text } from '../decode';
 
 const enum Kind {
   SyncState = 0,
@@ -27,7 +27,9 @@ export type Control =
   /** Asks everyone to come and look at a comment. */
   | { t: 'show-comment'; id: string }
   /** The last screen picture was shown, so the next one may be sent. */
-  | { t: 'frame-shown' };
+  | { t: 'frame-shown' }
+  /** Nobody offered this file over iroh. Whoever has it saved should. */
+  | { t: 'asset-wanted'; hash: string };
 
 export type Message =
   | { kind: 'sync-state'; data: Uint8Array }
@@ -118,6 +120,10 @@ function decodeControl(data: Uint8Array): Control | null {
     }
     case 'frame-shown':
       return { t: 'frame-shown' };
+    case 'asset-wanted': {
+      const hash = assetHash(value.hash);
+      return hash ? { t: 'asset-wanted', hash } : null;
+    }
     default:
       return null;
   }

@@ -66,6 +66,11 @@ export class ModelScene {
     this.#scene.environment = getRenderer().environment;
   }
 
+  /** Of the sphere around the model, in its own units. */
+  get radius(): number {
+    return this.#radius;
+  }
+
   /** Rejects when the file is damaged or uses an unsupported extension. */
   static async load(data: ArrayBuffer, format: ModelFormat): Promise<ModelScene> {
     return new ModelScene(await parse(data, format));

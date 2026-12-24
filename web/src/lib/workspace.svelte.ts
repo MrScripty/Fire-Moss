@@ -4,13 +4,20 @@ import { IndexeddbPersistence } from 'y-indexeddb';
 import * as Y from 'yjs';
 import { bareInvite, roomId } from '../generated/net/fire_moss_net';
 import { AssetDb } from './assets/db';
-import { itemFromFile } from './assets/import';
+import { itemFromFile, versionFromFile } from './assets/import';
 import { AssetLibrary } from './assets/library.svelte';
 import { readBackup, writeBackup, type Backup } from './backup';
 import { inOrder, isArea, layered, roomBeside, withContents } from './board/areas';
 import { BACKDROPS, type Backdrop } from './board/backdrop';
 import { Board, byStacking, galleryKind } from './board/board';
-import { PLAIN_INK, type Item, type Route, type ShapeKind, type Tone } from './board/items';
+import {
+  isFileLike,
+  PLAIN_INK,
+  type Item,
+  type Route,
+  type ShapeKind,
+  type Tone,
+} from './board/items';
 import { People, makeUser } from './board/presence.svelte';
 import { syncDocument } from './board/sync';
 import { BoardView } from './board/view';
@@ -74,6 +81,8 @@ export class Workspace {
   landing = $state<string | null>(null);
   /** What the dragged items would join if they were released now. */
   dropTarget = $state<string | null>(null);
+  /** The file whose versions are being looked at, by oneself. */
+  versionsOf = $state<string | null>(null);
   /** Formats the note being written. */
   formatter = $state.raw<((format: Format) => void) | null>(null);
   /** The note that generated text is being written into. */
@@ -119,6 +128,7 @@ export class Workspace {
     owned: (() => void)[],
   ) {
     this.profile = profile;
+    this.board.author = profile.name;
     this.#view = new BoardView(board);
     this.#stop.push(...owned);
     this.#watchBoard();
@@ -314,8 +324,11 @@ export class Workspace {
 
   // Files
 
-  /** The first file is centred on (x, y) and the rest follow in rows. */
-  async addFiles(files: Iterable<File>, x: number, y: number): Promise<void> {
+  /**
+   * The first file is centred on (x, y) and the rest follow in rows, unless
+   * they are to share a gallery with the item `beside`.
+   */
+  async addFiles(files: Iterable<File>, x: number, y: number, beside?: string): Promise<void> {
     const at = { x, y };
     const added: string[] = [];
     // Files added twice at the same place should not hide each other.
@@ -333,14 +346,33 @@ export class Workspace {
       try {
         const item = await itemFromFile(file, x, y, (data) => this.assets.add(data));
         const id = this.board.add({ ...item, ...place(item) });
-        const into = 'asset' in item && this.#galleryAt(at, item.type);
-        if (into) this.board.collect(into, [id]);
-        added.push(into || id);
+        const into = 'asset' in item && (beside ?? this.#galleryAt(at, item.type));
+        added.push((into && this.board.collect(into, [id])) || id);
       } catch (error) {
         this.notify(messageOf(error, `Could not add ${file.name}`), 'error');
       }
     }
     if (added.length > 0) this.select(added);
+  }
+
+  /** Rejects when the file is damaged, or not of the same kind. */
+  async addVersion(id: string, file: File): Promise<void> {
+    const item = this.board.get(id);
+    if (!item || !isFileLike(item)) throw new Error('That file is no longer on the board');
+    const version = await versionFromFile(file, item, (data) => this.assets.add(data));
+    if (!this.board.get(id)) throw new Error(`${item.name} was deleted meanwhile`);
+    if (!this.board.addVersion(id, version)) {
+      this.notify(`${file.name} is the same as the version on the board`);
+    }
+  }
+
+  /** For places without room to show what went wrong. */
+  async tryVersion(id: string, file: File): Promise<void> {
+    try {
+      await this.addVersion(id, file);
+    } catch (error) {
+      this.notify(messageOf(error, `Could not add ${file.name}`), 'error');
+    }
   }
 
   /** Files dropped on a gallery of their kind join it. */
@@ -371,18 +403,18 @@ export class Workspace {
 
   /** Notes how many files could not be included. */
   async backup(): Promise<{ file: Blob; missing: number }> {
-    const hashes = new Set<string>();
-    for (const { asset } of this.#view.files()) hashes.add(asset);
-    const assets: Backup['assets'] = [];
-    for (const hash of hashes) {
-      const state = this.assets.states.get(hash);
-      if (state?.status === 'ready') assets.push({ hash, blob: state.blob });
-    }
-    const missing = hashes.size - assets.length;
+    const wanted = [...this.#view.assets()];
+    // Earlier versions may never have been downloaded here, so this can take a while.
+    const found = await Promise.allSettled(
+      wanted.map(async ([hash, name]) => ({ hash, blob: await this.assets.saved(hash, name) })),
+    );
+    const assets = found.flatMap((each) => (each.status === 'fulfilled' ? [each.value] : []));
+    const missing = wanted.length - assets.length;
     // What comments are about, too, but nobody misses a file that is not on the board.
+    const included = new Set(wanted.map(([hash]) => hash));
     for (const hash of new Set(this.comments.assets())) {
       const state = this.assets.states.get(hash);
-      if (!hashes.has(hash) && state?.status === 'ready') assets.push({ hash, blob: state.blob });
+      if (!included.has(hash) && state?.status === 'ready') assets.push({ hash, blob: state.blob });
     }
     return { file: writeBackup(this.board.doc, assets), missing };
   }
@@ -393,6 +425,7 @@ export class Workspace {
 
   setProfile(profile: Profile): void {
     this.profile = profile;
+    this.board.author = profile.name;
     this.people.set('user', makeUser(profile.name, profile.color));
   }
 

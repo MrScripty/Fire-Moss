@@ -14,6 +14,8 @@ export type AssetState =
 
 const MAX_DOWNLOADS = 3;
 const RETRY_MS = 8_000;
+/** Time for others to get a file ready that they were asked for. */
+const PREPARE_MS = 1_500;
 
 export class AssetLibrary {
   readonly states = new SvelteMap<string, AssetState>();
@@ -27,13 +29,36 @@ export class AssetLibrary {
   #active = 0;
   #closed = false;
   #retryTimer: ReturnType<typeof setTimeout> | undefined;
-  #stop: () => void;
+  #stop: (() => void)[];
 
   constructor(db: AssetDb, session: Session, links: Links) {
     this.#db = db;
     this.#session = session;
     this.#links = links;
-    this.#stop = session.on('peer-up', () => this.#retryMissing());
+    this.#stop = [
+      session.on('peer-up', () => this.#retryMissing()),
+      session.on('message', (_, message) => {
+        if (message.kind === 'control' && message.control.t === 'asset-wanted') {
+          void this.#offer(message.control.hash);
+        }
+      }),
+    ];
+  }
+
+  /**
+   * Gets a saved file ready for those who can only be reached through a relay.
+   * iroh sends what it holds in memory, which earlier versions are not in.
+   */
+  async #offer(hash: string): Promise<void> {
+    if (this.states.get(hash)?.status === 'ready') return;
+    try {
+      const saved = await this.#db.get(hash);
+      if (saved && !this.#closed) {
+        await this.#session.addAsset(new Uint8Array(await saved.arrayBuffer()));
+      }
+    } catch (error) {
+      if (!this.#closed) console.warn(`Could not offer file ${hash.slice(0, 8)}`, error);
+    }
   }
 
   /** Stores a local file and offers it to the room. Returns its hash. */
@@ -59,6 +84,11 @@ export class AssetLibrary {
       }
       await new Promise<void>((resolve) => this.#settled.push(resolve));
     }
+  }
+
+  /** For a backup: like `load`, without keeping what is on this computer in memory. */
+  async saved(hash: string, name: string): Promise<Blob> {
+    return (await this.#db.get(hash)) ?? this.load(hash, name);
   }
 
   /** Starts loading an asset unless that already happened. */
@@ -106,7 +136,12 @@ export class AssetLibrary {
       await this.#session.addAsset(data);
     } else {
       // iroh verifies the content itself.
-      data = await this.#session.fetchAsset(hash, MAX_ASSET_BYTES, onProgress);
+      const fetch = () => this.#session.fetchAsset(hash, MAX_ASSET_BYTES, onProgress);
+      data = await fetch().catch(async () => {
+        this.#session.sendControl({ t: 'asset-wanted', hash });
+        await new Promise((resolve) => setTimeout(resolve, PREPARE_MS));
+        return fetch();
+      });
     }
     const blob = new Blob([data as Uint8Array<ArrayBuffer>]);
     await this.#db.put(hash, blob);
@@ -146,7 +181,7 @@ export class AssetLibrary {
   close(): void {
     this.#closed = true;
     clearTimeout(this.#retryTimer);
-    this.#stop();
+    for (const stop of this.#stop) stop();
     for (const wake of this.#settled.splice(0)) wake();
     for (const url of this.#urls.values()) URL.revokeObjectURL(url);
   }

@@ -24,6 +24,7 @@ describe('messages', () => {
       control: { t: 'stroke', id: 'a', color: '#112233', size: 4, points: [1, 2, 50] },
     },
     { kind: 'control', control: { t: 'stroke-end', id: 'a' } },
+    { kind: 'control', control: { t: 'asset-wanted', hash: 'ab'.repeat(32) } },
     {
       kind: 'control',
       control: { t: 'rtc', signal: { kind: 'description', type: 'offer', sdp: 'v=0' } },
@@ -54,6 +55,7 @@ describe('messages', () => {
       expect(decodeMessage(control({ ...stroke, ...bad }))).toBeNull();
     }
     expect(decodeMessage(bytes(3, 0xff, 0xfe))).toBeNull();
+    expect(decodeMessage(control({ t: 'asset-wanted', hash: '../x' }))).toBeNull();
     expect(
       decodeMessage(control({ t: 'rtc', signal: { kind: 'description', type: 'rollback' } })),
     ).toBeNull();

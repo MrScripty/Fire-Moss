@@ -8,6 +8,7 @@ import * as Y from 'yjs';
 import { assetHash, finite, hexColor, isRecord, oneOf, text } from '../decode';
 import { decodeNumbers } from '../net/protocol';
 import { MAX_CELL_TEXT, MAX_COLUMNS, MAX_ROWS, parseRef } from '../sheet/grid';
+import type { Version } from '../versions/versions';
 
 export const TONES = ['paper', 'moss', 'ember', 'sky', 'sun', 'clear'] as const;
 export type Tone = (typeof TONES)[number];
@@ -81,6 +82,8 @@ interface WithAsset extends Base {
   gallery: string | null;
   /** Order within the gallery. */
   slot: number;
+  /** Not stored like this: every version there was, the one on show last. See `versions.ts`. */
+  versions: Version[];
 }
 
 export interface NoteItem extends Base {
@@ -198,7 +201,8 @@ type Defaulted =
   | 'route'
   | 'bend'
   | 'members'
-  | 'order';
+  | 'order'
+  | 'versions';
 
 /** The fields of a new item; its id and stacking order are assigned on insert. */
 export type NewItem = Item extends infer T
@@ -339,7 +343,8 @@ function decodeAsset(entry: Y.Map<unknown>): Omit<WithAsset, keyof Base> | null 
   const bytes = finite(entry.get('bytes'), 0, MAX_ASSET_BYTES);
   if (!asset || name === null || bytes === null) return null;
   const gallery = text(entry.get('gallery'), 64);
-  return { asset, name, bytes, gallery, slot: finite(entry.get('slot')) ?? 0 };
+  const slot = finite(entry.get('slot')) ?? 0;
+  return { asset, name, bytes, gallery, slot, versions: [] };
 }
 
 function whole(value: unknown, min: number, max: number): number | null {

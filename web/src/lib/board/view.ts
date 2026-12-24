@@ -96,4 +96,10 @@ export class BoardView {
   files(): FileLike[] {
     return [...this.#stored.values()].filter(isFileLike);
   }
+
+  /** What every file and every earlier version is called, by hash. */
+  assets(): Map<string, string> {
+    const versions = this.files().flatMap((file) => file.versions);
+    return new Map(versions.map(({ asset, name }) => [asset, name]));
+  }
 }
