@@ -18,6 +18,7 @@ use crate::{
     link::{self, Link, LinkError},
     protocol::short_name,
     record::Record,
+    room::public_lookup,
     settings::{Settings, secret},
 };
 
@@ -141,6 +142,7 @@ impl Keeper {
                         budget: budget.clone(),
                         name: name.subscribe(),
                         visits: Visits::default(),
+                        lookup: public_lookup(),
                     });
                     boards.insert(id.to_owned(), Entry::Kept(board));
                 }
@@ -188,6 +190,7 @@ impl Keeper {
             budget: self.budget.clone(),
             name: self.name.subscribe(),
             visits: Visits::default(),
+            lookup: public_lookup(),
         }))
     }
 

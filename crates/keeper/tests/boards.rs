@@ -5,7 +5,7 @@ mod common;
 use std::{fs, path::Path, sync::Arc, time::Duration};
 
 use bytes::Bytes;
-use common::{Member, until};
+use common::{Member, services::Services, until};
 use fire_moss_keeper::{
     board::{self, Board, State, Status, Visits},
     budget::{Budget, Refused},
@@ -14,8 +14,9 @@ use fire_moss_keeper::{
     offline,
     protocol::{Message, Who},
     record::Record,
+    room::public_lookup,
 };
-use fire_moss_net::{Role, RoomKey};
+use fire_moss_net::{Invite, Role, RoomKey, RoomSecret};
 use iroh::EndpointId;
 use iroh_blobs::Hash;
 use tokio::sync::watch;
@@ -102,6 +103,47 @@ async fn a_board_outlives_its_members_and_a_restart() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn links_from_before_the_keeper_joined_lead_to_it() {
+    let folder = tempfile::tempdir().expect("folder");
+    let services = Services::start().await;
+    let room = Invite::new(RoomSecret::generate(), []);
+    let ana = Member::join_through(&services, room).await;
+    ana.set_title("Moss garden");
+    let old = [Role::Editor, Role::Viewer].map(|role| ana.link_for(role).invite);
+    for invite in &old {
+        let named: Vec<_> = invite.peers.iter().map(|peer| peer.id).collect();
+        assert_eq!(named, [ana.node.id()]);
+    }
+
+    let mut link = ana.link();
+    link.route = services.route();
+    let name = watch::Sender::new("attic".to_owned());
+    let board = Board::start(board::Settings {
+        folder: folder.path().to_owned(),
+        record: Record::new(&link, String::new()),
+        budget: Budget::new(folder.path().to_owned(), 1_000_000),
+        name: name.subscribe(),
+        visits: Visits::default(),
+        lookup: services.lookup.clone(),
+    });
+    until("the keeper has the board", async || {
+        (board.status().title == "Moss garden").then_some(())
+    })
+    .await;
+    ana.leave().await;
+
+    for invite in old {
+        let newcomer = Member::join_through(&services, invite).await;
+        until("a newcomer has the board", async || {
+            (newcomer.title() == "Moss garden").then_some(())
+        })
+        .await;
+        newcomer.leave().await;
+    }
+    board.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_full_keeper_says_so_and_keeps_what_it_has() {
     let folder = tempfile::tempdir().expect("folder");
     let ana = Member::start_board().await;
@@ -116,6 +158,7 @@ async fn a_full_keeper_says_so_and_keeps_what_it_has() {
         budget: budget.clone(),
         name: name.subscribe(),
         visits: Visits::default(),
+        lookup: public_lookup(),
     });
     until("the first file is here", async || {
         (board.status().files.count == 1).then_some(())
@@ -373,6 +416,7 @@ async fn a_keeper_that_was_left_out_says_so_and_leaves_the_old_room() {
                 length: Duration::from_secs(4),
                 pause: Duration::from_secs(600),
             },
+            lookup: public_lookup(),
         })
     };
     let board = start(Record::new(&old, String::new()));
@@ -428,6 +472,7 @@ async fn a_keeper_that_is_to_stay_gets_over_being_turned_away_by_a_viewer() {
             budget: Budget::new(folder.path().to_owned(), 1_000_000),
             name: name.subscribe(),
             visits: Visits::default(),
+            lookup: public_lookup(),
         })
     };
     let board = start(Record::new(&link, String::new()));

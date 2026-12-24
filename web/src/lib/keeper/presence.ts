@@ -43,9 +43,7 @@ export function keptState(keepers: Iterable<Keeper>): string {
   const done = all.filter(({ missing }) => missing === 0);
   if (done.length > 0) {
     const lost = Math.min(...done.map(({ nowhere }) => nowhere));
-    const works =
-      'Links that you copy from now on work at any time, also when nobody has the board open. ' +
-      'Older ones may not, so send a new one.';
+    const works = 'The link works at any time, also when nobody has the board open.';
     if (lost === 0) return works;
     const missing = lost === 1 ? 'One file is' : `${lost} files are`;
     return `${works} ${missing} missing, because nobody here has ${lost === 1 ? 'it' : 'them'}.`;

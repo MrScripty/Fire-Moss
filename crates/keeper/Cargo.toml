@@ -41,4 +41,5 @@ yrs = "0.28"
 winreg = "0.56"
 
 [dev-dependencies]
+iroh-relay = { version = "1.7", features = ["server"] }
 tempfile = "3"

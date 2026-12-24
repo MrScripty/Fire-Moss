@@ -194,7 +194,8 @@ export class Workspace {
 
   /**
    * A link to the board, or to an area of it. What keeps the board online is
-   * named in it before people are, as it will answer when everyone has left.
+   * named in it before people are: it answers when everyone has left, and is found
+   * faster that way, or at all where there is no lookup service.
    */
   link(canEdit: boolean, area?: string): string {
     return boardUrl(this.session.invite(canEdit, this.people.keepingIds()), area);

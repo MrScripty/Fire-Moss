@@ -17,6 +17,7 @@ use tokio::{
     time::{Instant, MissedTickBehavior, interval, sleep, sleep_until},
 };
 use tracing::{debug, warn};
+use url::Url;
 
 use crate::{
     budget::{Budget, Refused, Share},
@@ -102,6 +103,8 @@ pub struct Settings {
     /// What others see this keeper as.
     pub name: watch::Receiver<String>,
     pub visits: Visits,
+    /// See [`crate::room::public_lookup`].
+    pub lookup: Url,
 }
 
 /// A board that is being kept. Ends when it is stopped or dropped.
@@ -122,6 +125,7 @@ impl Board {
             budget,
             name,
             visits,
+            lookup,
         } = settings;
         let status = watch::Sender::new(Status {
             title: record.title.clone(),
@@ -147,6 +151,7 @@ impl Board {
                     name,
                     status,
                     visits,
+                    lookup,
                 },
                 tidied,
                 stopped,
@@ -201,6 +206,7 @@ struct Context {
     name: watch::Receiver<String>,
     status: watch::Sender<Status>,
     visits: Visits,
+    lookup: Url,
 }
 
 /// What is told as a problem, for as long as it lasts.
@@ -335,6 +341,7 @@ impl Keep {
             membership,
             peers: record.known(),
             route: record.route(),
+            lookup: self.context.lookup.clone(),
             store: store.clone(),
         });
         let room = match joined.await {

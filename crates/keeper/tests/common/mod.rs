@@ -2,6 +2,8 @@
 
 #![allow(dead_code, reason = "each test file uses a part of it")]
 
+pub mod services;
+
 use std::{
     sync::{Arc, Mutex},
     time::{Duration, Instant},
@@ -17,7 +19,9 @@ use fire_moss_net::{
 };
 use iroh::{EndpointId, SecretKey};
 use iroh_blobs::Hash;
+use services::Services;
 use tokio::task::JoinHandle;
+use url::Url;
 use yrs::{Doc, Map, ReadTxn, Transact, WriteTxn};
 
 pub const WAIT: Duration = Duration::from_secs(40);
@@ -42,14 +46,25 @@ pub struct Member {
 }
 
 impl Member {
+    /// Reaches only those whose address is in the invite.
     pub async fn join(invite: Invite) -> Self {
+        Self::enter(invite, RelayChoice::Disabled, None).await
+    }
+
+    /// Finds others like on the published site, but with services of its own.
+    pub async fn join_through(services: &Services, invite: Invite) -> Self {
+        let relay = RelayChoice::Custom(services.relay.clone());
+        Self::enter(invite, relay, Some(services.lookup.clone())).await
+    }
+
+    async fn enter(invite: Invite, relay: RelayChoice, lookup_service: Option<Url>) -> Self {
         let config = NodeConfig {
             secret_key: SecretKey::generate(),
             room: invite.key,
             memory: RoomMemory::default(),
             bootstrap: invite.peers,
-            relay: RelayChoice::Disabled,
-            lookup_service: None,
+            relay,
+            lookup_service,
             store: None,
         };
         let node = Arc::new(Node::spawn(config).await.expect("a member starts"));

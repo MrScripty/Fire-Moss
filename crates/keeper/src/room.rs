@@ -12,14 +12,19 @@ use fire_moss_net::{
 use iroh::{EndpointAddr, EndpointId, SecretKey};
 use iroh_blobs::{Hash, api::Store};
 use tracing::debug;
+use url::Url;
 
 use crate::{
     link::Route,
     protocol::{Announcer, Keeping, Message},
 };
 
-/// n0's address lookup, which the browsers use as well.
-const LOOKUP: &str = "https://dns.iroh.link/pkarr";
+/// n0's address lookup, which the browsers use as well. Editors also leave word
+/// there who is in the room, so that any link to it leads to them.
+pub fn public_lookup() -> Url {
+    let lookup = "https://dns.iroh.link/pkarr".parse();
+    lookup.expect("the address is a valid one")
+}
 
 /// What makes us a member. Both parts belong together, and contain secrets.
 #[derive(Clone, PartialEq, Eq)]
@@ -35,6 +40,8 @@ pub struct RoomConfig {
     /// Members to look for first.
     pub peers: Vec<EndpointAddr>,
     pub route: Route,
+    /// Not used when the route is isolated.
+    pub lookup: Url,
     pub store: Store,
 }
 
@@ -66,6 +73,7 @@ impl Room {
             membership,
             peers,
             route,
+            lookup,
             store,
         } = config;
         let node = Node::spawn(NodeConfig {
@@ -78,8 +86,7 @@ impl Room {
                 None if route.isolated => RelayChoice::Disabled,
                 None => RelayChoice::Public,
             },
-            lookup_service: (!route.isolated)
-                .then(|| LOOKUP.parse().expect("the address is a valid one")),
+            lookup_service: (!route.isolated).then_some(lookup),
             store: Some(store),
         })
         .await?;

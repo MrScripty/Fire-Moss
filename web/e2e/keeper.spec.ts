@@ -64,7 +64,7 @@ test('a board stays open after everyone has left', async ({ person }) => {
   await expect(control.getByText('with 1 file', { exact: false })).toBeVisible();
 
   await expect(dialog.getByText('Kept online by the attic.')).toBeVisible();
-  await expect(dialog.getByText('Links that you copy from now on work at any time')).toBeVisible();
+  await expect(dialog.getByText('The link works at any time')).toBeVisible();
   const link = await dialog.getByLabel('Invite link').inputValue();
   await dialog.getByRole('button', { name: 'Close' }).click();
   // The keeper is not a person.
@@ -99,7 +99,7 @@ test('an earlier moment can be seen after everyone has left', async ({ person })
   await ana.startBoard();
   await keeper.command('add', await ana.inviteLink());
   await expect(ana.page.getByText('Kept online by the attic')).toBeVisible();
-  // The first link does not name the keeper.
+  // Now it names the keeper. Tests run without the lookup that other links need to find it.
   const link = await ana.inviteLink();
   await ana.addFiles({ name: 'fern.png', mimeType: 'image/png', buffer: png(80, 50) });
   await expect(ana.page.getByRole('img', { name: 'fern.png' })).toBeVisible();
@@ -171,9 +171,7 @@ test('a keeper gets the new link only from someone who wants that', async ({ per
   await vera.join(await ana.inviteLink('Can only look'));
   await expect(vera.page.getByText('Kept online by the attic')).toBeVisible();
   await vera.page.getByRole('button', { name: 'Invite' }).click();
-  await expect(
-    vera.page.getByText('Links that you copy from now on work at any time'),
-  ).toBeVisible();
+  await expect(vera.page.getByText('The link works at any time')).toBeVisible();
   await expect(vera.page.getByRole('button', { name: /online on this computer/ })).toHaveCount(0);
   await vera.page.close();
 

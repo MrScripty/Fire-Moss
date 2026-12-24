@@ -34,8 +34,10 @@ asked. At the limit the keeper takes no more files and says so.
 time, because browsers load what they are asked for into memory. A file that nobody who is here has after four tries
 is no longer called missing, and is looked for again when someone comes.
 
-**The key of each board's member is kept**, so that links that name the keeper work after a restart. A link names four
-members at most, so keepers come before people in it.
+**The key of each board's member is kept**, so that links that name the keeper work after a restart. Links from before
+the keeper joined lead to it as well: like every editor, it leaves word who is in the room at the address lookup, under
+a key made from the board's secret. Finding it there takes a few seconds. A link names four members at most, and
+keepers come before people in it, which is faster and works without the lookup.
 
 **It follows the board to a new link** ([decision 4](0004-who-can-do-what.md)). The new secret and the list of
 members are written in one step, before anything else is done with them. Names of the rooms that earlier links
@@ -88,9 +90,8 @@ this computer:
 - Someone with a look-only link and a modified program can send a keeper away by saying that the link was
   replaced. It says so on its page, and keeping the board again brings it back.
 - A keeper passes on whatever editors do, including deletions. It is not a backup.
-- A link that was copied before the keeper joined does not name it, and works only while someone it names is there.
-  The app says so. Finding a board without any known member would need a public place where members leave their
-  address under a name made from the board's secret.
+- With `?relay=` there is no lookup. There a link works only while someone it names is there, so links from before the
+  keeper joined do not lead to it.
 - It speaks no WebRTC, so browsers receive files from it through a relay.
 - Stored files are checked when they arrive and when they are sent, not in between.
 - Each board has its own connection and its own database. At most 64 are kept at a time.

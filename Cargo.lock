@@ -938,6 +938,7 @@ dependencies = [
  "hyper-util",
  "iroh",
  "iroh-blobs",
+ "iroh-relay",
  "n0-future",
  "rand",
  "rusqlite",

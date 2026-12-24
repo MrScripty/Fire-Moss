@@ -139,8 +139,8 @@ What to know about it:
   [history](docs/decisions/0008-board-history.md). The keeper's page says how much that is, and **Free** deletes it.
 - It keeps the newest state, not a history, and passes on deletions like everyone else does. It is no
   replacement for **Board settings → Save a copy**.
-- Links work at any time if they were copied **after the keeper joined**. Older ones lead only to the people who were
-  there then, so send a new one.
+- Links work at any time, also those that you sent before the keeper joined. Only when the app is opened with
+  [`?relay=`](#development) must a link name someone who is there, so copy it after the keeper joined.
 - If someone replaces the link of a board, they choose which keepers go on. One that was left out says so on
   its page. Add the new link there if you have it.
 - With a link that can only look, the keeper makes a copy for you, but others cannot get the board from it.
