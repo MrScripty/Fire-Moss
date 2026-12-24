@@ -40,8 +40,13 @@
     }
   }
 
-  /** Following a link to an area of the open board does not open the board again. */
-  function leadsHere(link: string, { bare }: Workspace): boolean {
+  /**
+   * Whether a link can be followed on the open board. Any other invite opens the
+   * board again, even the same one, because it knows new ways to the others.
+   */
+  function leadsHere(link: string, { bare, items, people }: Workspace): boolean {
+    if (link === bare) return true;
+    if (!area || !items.has(area) || people.others.size === 0) return false;
     try {
       return bareInvite(link) === bare;
     } catch {

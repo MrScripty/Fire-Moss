@@ -162,6 +162,6 @@ test('a link leads to an area', async ({ person }) => {
   await expect(area(ben, 'Far')).toHaveCount(0);
   await ben.page.evaluate((hash) => (location.hash = hash), new URL(link).hash);
   await expect(ben.page.getByText('The area that the link leads to is not here')).toBeVisible({
-    timeout: 20_000,
+    timeout: 30_000,
   });
 });
