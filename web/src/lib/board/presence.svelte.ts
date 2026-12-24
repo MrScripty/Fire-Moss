@@ -60,10 +60,18 @@ export interface Presence {
   presenting: Presenting | null;
   /** The peer whose view this person mirrors. */
   following: string | null;
+  /** Files and folders on this person's computer that the board keeps up with. */
+  linked?: LinkedNote[];
+}
+
+export interface LinkedNote {
+  name: string;
+  kind: 'file' | 'folder';
 }
 
 const MAX_NAME = 40;
 const MAX_SELECTION = 500;
+export const MAX_LINKED = 20;
 const SEND_INTERVAL_MS = 40;
 
 export const COLORS = [
@@ -100,6 +108,11 @@ export function decodePresence(state: unknown): Presence | null {
   const selection = Array.isArray(state.selection)
     ? state.selection.filter((id) => text(id, 64) !== null).slice(0, MAX_SELECTION)
     : [];
+  const linked: LinkedNote[] = [];
+  for (const each of Array.isArray(state.linked) ? state.linked.slice(0, MAX_LINKED) : []) {
+    const label = isRecord(each) ? text(each.name, 300) : null;
+    if (label) linked.push({ name: label, kind: each.kind === 'file' ? 'file' : 'folder' });
+  }
   return {
     user: { name, color, colorLight: `${color}33` },
     pointer,
@@ -111,6 +124,7 @@ export function decodePresence(state: unknown): Presence | null {
     voice: isRecord(state.voice) ? { muted: state.voice.muted === true } : null,
     presenting: decodePresenting(state.presenting),
     following: text(state.following, 128),
+    ...(linked.length > 0 && { linked }),
   };
 }
 

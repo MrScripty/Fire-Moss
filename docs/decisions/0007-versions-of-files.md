@@ -1,7 +1,7 @@
 # 7. Versions of files
 
-Accepted, December 2026. Affects `web/src/lib/versions`, `web/src/components/versions`, `board.ts` and the
-asset library.
+Accepted, December 2026. Affects `web/src/lib/versions`, `web/src/lib/linked`, their components, `board.ts` and
+the asset library.
 
 ## Context
 
@@ -66,3 +66,33 @@ that, and nothing about versions is stored with comments.
   them from the board. Files that were downloaded stay in the browser, as they did before.
 - Who added a version and when is what their browser says. Any member can write anything, as everywhere on a board.
 - A person who saves a copy while nobody online has an earlier version gets a copy without that file, and is told.
+
+## Linked files and folders
+
+**In Chrome and Edge the board can follow a file or folder and add a version whenever a program saves.** This uses
+the File System Access API, for reading only. Other browsers get an explanation.
+
+**A file is read once it has been quiet.** Programs write in steps, empty a file first, or rename another one over
+it. The size and time have to stay the same for 1.5 seconds (10 seconds for an empty file), and what was read is
+thrown away if they changed during the reading. `FileSystemObserver` says when to look; without it, and on drives
+that do not support it, times are compared every 3 seconds. A file with the same content is not a new version.
+
+**Nothing of a folder is shared before the person has seen how much there is.** They can also start with only what
+is saved from then on. Hidden and temporary files, folders within the folder, files over 100 MB and everything after
+the first 100 files are left out, and listed.
+
+**The link lives in the browser that made it**, with the board, the files that were read and the items that show
+them. After a reload the browser may ask again, which takes a click. A lock makes sure that only one of several tabs
+does the work. Others see the name of what is linked and by whom, through presence, while it is active.
+
+**New files go beside what came from the folder before, and into a gallery with others of their kind.** Files are
+kept as files, also texts and tables, because notes have no versions. What is missing from the folder stays on the
+board, since a program may only have moved it. What was deleted from the board does not come back until the folder is
+linked again. A renamed file with the same content stays the same item.
+
+**Undo passes over versions that were added by themselves.** Otherwise it would take back something the person did
+not do. They can bring the earlier version back.
+
+Limits: it works only while the board is open in that browser, and browsers slow down pages in the background, so a
+version can arrive up to a minute late there. Every save becomes a version, so a program that saves often fills the
+board.

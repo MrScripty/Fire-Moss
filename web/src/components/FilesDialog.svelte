@@ -5,6 +5,7 @@
   import { fileName, saveFiles, assetFiles } from '../lib/save';
   import { messageOf } from '../lib/workspace.svelte';
   import Icon from './Icon.svelte';
+  import LinkedFiles from './linked/LinkedFiles.svelte';
 
   const workspace = getWorkspace();
   let dialog: HTMLDialogElement;
@@ -93,6 +94,7 @@
       {/each}
     </ul>
   {/if}
+  {#if shown}<LinkedFiles />{/if}
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   <div class="actions">
     {#if files.length > 1}

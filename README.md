@@ -12,6 +12,7 @@ On a board you can:
 - drop in pictures, audio (MP3 and others), video, 3D models (`.glb`, `.stl`, `.obj`) and any other file
 - drag files of one kind onto each other to collect them in a gallery
 - put a newer version of a file in the place of the old one, and compare the two
+- let the board follow a file or folder on your computer, and add a version whenever a program saves
 - divide a large board into named areas, and send someone a link that opens it right there
 - search everything on it, spreadsheet cells, comments and file names included
 - save any file, or all of them at once, to your computer
@@ -73,6 +74,9 @@ key.
   equally loud unless you turn that off; pictures lie beside or over each other; videos and 3D models
   move together. Only you see what you compare. Earlier versions are downloaded when you look at them, and
   a saved copy of the board includes them all.
+- **Linked files and folders:** in Chrome and Edge, open **Files on this board** and link a file or folder on your
+  computer. When a program saves, everyone gets the new version. Fire Moss only reads, and only while the board
+  is open in your browser. After a reload, one click allows it again.
 - **Spreadsheets:** start a cell with `=`, as in `=SUM(B2:B9)`. Clicking or dragging over cells while
   typing a formula fills in their names. There are functions for totals (`SUM`, `AVERAGE`, `MIN`,
   `MAX`, `COUNT`, `COUNTA`, `MEDIAN`, `STDEV`, `PRODUCT`), conditions (`IF`, `IFERROR`, `AND`, `OR`,

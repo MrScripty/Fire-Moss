@@ -32,6 +32,7 @@ import {
   rowLayout,
 } from './canvas/geometry';
 import { Comments } from './comments/comments.svelte';
+import { Linked } from './linked/linked.svelte';
 import type { Format } from './markdown/format';
 import { Links } from './net/links';
 import { Session, loadNetworking } from './net/session';
@@ -43,6 +44,7 @@ import { Screens } from './screen/screens.svelte';
 import { boardSource } from './search/board-source';
 import { commentSource } from './search/comment-source';
 import { Search } from './search/search';
+import { versionSource } from './search/version-source';
 import { rememberBoard, type Profile } from './storage';
 import { Voice } from './voice/voice.svelte';
 
@@ -100,6 +102,7 @@ export class Workspace {
   readonly presenting = new Presenting(this);
   /** What can be found on this board. Features add what is theirs. */
   readonly search = new Search();
+  readonly linked: Linked;
   /** The item whose content, rather than the item itself, takes input. */
   active = $state<string | null>(null);
   online = $state(false);
@@ -141,7 +144,8 @@ export class Workspace {
     this.profile = profile;
     this.board.author = profile.name;
     this.#view = new BoardView(board);
-    this.#stop.push(...owned);
+    this.linked = new Linked(this);
+    this.#stop.push(() => this.linked.close(), ...owned);
     this.#watchBoard();
     this.#watchSession();
     this.comments = new Comments(this);
@@ -149,6 +153,7 @@ export class Workspace {
     this.#remember();
     this.search.register(boardSource(this));
     this.search.register(commentSource(this.comments));
+    this.search.register(versionSource(this));
   }
 
   static async open(invite: string, profile: Profile, restore?: Backup): Promise<Workspace> {
@@ -213,6 +218,7 @@ export class Workspace {
     );
     // Every subscriber is in place, so nothing can be missed from here on.
     session.start();
+    void workspace.linked.resume();
     // Asks the browser not to evict boards when disk space runs low. It may
     // decline, in which case backups remain the safe option.
     void navigator.storage?.persist?.();

@@ -72,19 +72,23 @@ export function fitWithin(width: number, height: number, max: number): { w: numb
   return { w: Math.max(24, width * scale), h: Math.max(24, height * scale) };
 }
 
-/** Builds an item centred on (x, y). `store` saves the file and returns its hash. */
+/**
+ * Builds an item centred on (x, y). `store` saves the file and returns its hash.
+ * With `asFile`, texts and tables do not become notes, so that they can have versions.
+ */
 export async function itemFromFile(
   file: File,
   x: number,
   y: number,
   store: (file: Blob) => Promise<string>,
+  asFile = false,
 ): Promise<NewItem> {
   const kind = classify(file.name, file.type);
-  if (kind.type === 'text' && file.size <= TEXT_LIMIT) {
+  if (!asFile && kind.type === 'text' && file.size <= TEXT_LIMIT) {
     const text = await file.text();
     return { type: 'note', tone: 'paper', text, x: x - 160, y: y - 120, w: 320, h: 240 };
   }
-  if (kind.type === 'table' && file.size <= TEXT_LIMIT) {
+  if (!asFile && kind.type === 'table' && file.size <= TEXT_LIMIT) {
     const table = readTable(file.name, await file.text());
     // One that is too large for a note stays whole as a file.
     if (table) return sheetNote(table, x, y);

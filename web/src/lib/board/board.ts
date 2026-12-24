@@ -203,6 +203,15 @@ export class Board {
     return id;
   }
 
+  /**
+   * For what happens without the person doing anything, such as a program saving
+   * a linked file. Undo passes over it, or it would take back something that
+   * the person did not do.
+   */
+  automatically(change: () => void): void {
+    this.#transient(change);
+  }
+
   removeTransient(id: string): void {
     this.#transient(() => {
       this.#release(new Set([id]));

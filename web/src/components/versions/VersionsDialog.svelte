@@ -7,6 +7,7 @@
   import { versionFileName, type Version } from '../../lib/versions/versions';
   import { messageOf } from '../../lib/workspace.svelte';
   import Icon from '../Icon.svelte';
+  import KeepUp from '../linked/KeepUp.svelte';
   import FileView from './FileView.svelte';
   import ModelView from './ModelView.svelte';
   import PictureView from './PictureView.svelte';
@@ -184,6 +185,7 @@
         aria-label="File for a new version"
         onchange={() => void add()}
       />
+      <KeepUp {item} onProblem={(words) => (problem = words)} />
       <p class="private">What you look at and compare here, only you see.</p>
     </div>
   {/if}
