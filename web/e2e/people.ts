@@ -5,8 +5,7 @@ import {
   type BrowserContext,
   type Page,
 } from '@playwright/test';
-
-const QUERY = '?relay=http://localhost:3341/';
+import { QUERY } from './ports';
 
 /** One person with their own browser profile. */
 export class Person {

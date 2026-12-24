@@ -1,7 +1,6 @@
 import { resolve } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
-
-const RELAY_PORT = 3341;
+import { APP_ORIGIN, APP_PORT, RELAY_PORT } from './e2e/ports';
 
 /**
  * Runs the production build from a sub-path, as GitHub Pages does, with real
@@ -18,7 +17,7 @@ export default defineConfig({
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     ...devices['Desktop Chrome'],
-    baseURL: 'http://localhost:4173/Fire-Moss/',
+    baseURL: `${APP_ORIGIN}/Fire-Moss/`,
     trace: 'retain-on-failure',
     launchOptions: {
       args: [
@@ -37,8 +36,8 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
     },
     {
-      command: 'npx vite preview --base /Fire-Moss/ --port 4173 --strictPort',
-      url: 'http://localhost:4173/Fire-Moss/',
+      command: `npx vite preview --base /Fire-Moss/ --port ${APP_PORT} --strictPort`,
+      url: `${APP_ORIGIN}/Fire-Moss/`,
       reuseExistingServer: !process.env.CI,
     },
   ],
