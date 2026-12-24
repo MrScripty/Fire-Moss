@@ -17,6 +17,7 @@ import type * as Y from 'yjs';
 import { finite, hexColor, isRecord, text } from '../decode';
 import type { Rect } from '../canvas/geometry';
 import { decodeKeeper, type Keeper } from '../keeper/presence';
+import { decodeOffer, type OfferedModel } from '../offers/messages';
 import type { Channel } from './sync';
 
 export interface User {
@@ -63,6 +64,8 @@ export interface Presence {
   following: string | null;
   /** Files and folders on this person's computer that the board keeps up with. */
   linked?: LinkedNote[];
+  /** AI models on this person's computer that people on the board may use. */
+  offering?: OfferedModel[];
 }
 
 export interface LinkedNote {
@@ -120,6 +123,7 @@ export function decodePresence(state: unknown): Presence | null {
     const label = isRecord(each) ? text(each.name, 300) : null;
     if (label) linked.push({ name: label, kind: each.kind === 'file' ? 'file' : 'folder' });
   }
+  const offering = decodeOffer(state.offering);
   return {
     user: { name, color, colorLight: `${color}33` },
     pointer,
@@ -132,6 +136,7 @@ export function decodePresence(state: unknown): Presence | null {
     presenting: decodePresenting(state.presenting),
     following: text(state.following, 128),
     ...(linked.length > 0 && { linked }),
+    ...(offering.length > 0 && { offering }),
   };
 }
 
@@ -245,7 +250,9 @@ export class People {
       inviting: canEdit && presence.presenting.inviting,
     };
     const linked = (canEdit && presence.linked) || [];
-    this.others.set(peer, { ...presence, screen, presenting, linked, canEdit });
+    // What the models make ends up on the board.
+    const offering = (canEdit && presence.offering) || [];
+    this.others.set(peer, { ...presence, screen, presenting, linked, offering, canEdit });
     this.keepers.delete(peer);
   }
 

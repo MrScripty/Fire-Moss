@@ -6,6 +6,7 @@
  * the rest of the app never touches raw peer data.
  */
 import { assetHash, finite, hexColor, isRecord, oneOf, text } from '../decode';
+import { decodeWorkMessage, type WorkMessage } from '../offers/messages';
 
 const enum Kind {
   SyncState = 0,
@@ -29,7 +30,9 @@ export type Control =
   /** The last screen picture was shown, so the next one may be sent. */
   | { t: 'frame-shown' }
   /** Nobody offered this file over iroh. Whoever has it saved should. */
-  | { t: 'asset-wanted'; hash: string };
+  | { t: 'asset-wanted'; hash: string }
+  /** One member has another's models make something. */
+  | WorkMessage;
 
 export type Message =
   | { kind: 'sync-state'; data: Uint8Array }
@@ -62,6 +65,15 @@ const CHANGES_BOARD: Record<Exclude<Message['kind'], 'control'> | Control['t'], 
   /** Whoever watches a screen says this. */
   'frame-shown': false,
   'asset-wanted': false,
+  /** Uses someone else's computer to make something for the board. */
+  'work-ask': true,
+  /** Only ends what the sender asked for. */
+  'work-stop': false,
+  /** What comes back ends up on the board. */
+  'work-place': true,
+  'work-text': true,
+  'work-done': true,
+  'work-ended': true,
 };
 
 export function maySend(message: Message, canEdit: boolean): boolean {
@@ -154,7 +166,7 @@ function decodeControl(data: Uint8Array): Control | null {
       return hash ? { t: 'asset-wanted', hash } : null;
     }
     default:
-      return null;
+      return decodeWorkMessage(value);
   }
 }
 

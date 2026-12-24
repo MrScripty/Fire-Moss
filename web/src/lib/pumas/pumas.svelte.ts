@@ -9,6 +9,8 @@ export class Pumas {
   models = $state.raw<PumasModel[]>([]);
   working = $state<Work | null>(null);
   address = $state(localStorage.getItem(KEY) ?? BRIDGE_ADDRESS);
+  /** Settles when what someone else is having done on this computer is really over. */
+  guest = $state.raw<Promise<void> | null>(null);
   #abort: AbortController | null = null;
 
   /** Browsers may ask for permission, so only call this when someone wants it. */
@@ -32,13 +34,17 @@ export class Pumas {
     return this.models.filter(({ does }) => does === null || does.includes(work));
   }
 
-  /** Runs one job. Resolves to null when it was stopped with `stop`. */
+  /**
+   * Runs one job. Resolves to null when it was stopped with `stop`. It waits
+   * for a job of someone else that has begun, and no other begins before it.
+   */
   async run<T>(work: Work, job: (address: string, signal: AbortSignal) => Promise<T>) {
     if (this.working) throw new Error('Pumas is still working on something else');
     const abort = new AbortController();
     this.#abort = abort;
     this.working = work;
     try {
+      if (this.guest) await Promise.race([this.guest, aborted(abort.signal)]);
       return await job(this.address, abort.signal);
     } catch (error) {
       if (abort.signal.aborted) return null;
@@ -52,4 +58,28 @@ export class Pumas {
   stop(): void {
     this.#abort?.abort();
   }
+
+  /** Runs one job for someone else. The caller makes sure that nothing else is running. */
+  async lend<T>(job: (address: string) => Promise<T>): Promise<T> {
+    const work = job(this.address);
+    const over = work.then(
+      () => {},
+      () => {},
+    );
+    this.guest = over;
+    try {
+      return await work;
+    } finally {
+      if (this.guest === over) this.guest = null;
+    }
+  }
+}
+
+/** Rejects once the signal says stop, and never does anything else. */
+export function aborted(signal: AbortSignal): Promise<never> {
+  return new Promise((_, reject) => {
+    const stop = () => reject(signal.reason as Error);
+    if (signal.aborted) stop();
+    else signal.addEventListener('abort', stop, { once: true });
+  });
 }
