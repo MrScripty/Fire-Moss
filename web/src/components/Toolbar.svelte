@@ -1,25 +1,65 @@
 <script lang="ts">
+  import {
+    BOXES,
+    LINES,
+    type BoxKind,
+    type LineKind,
+    type Route,
+    type Tone,
+  } from '../lib/board/items';
   import { getWorkspace } from '../lib/context';
   import type { Tool } from '../lib/workspace.svelte';
   import Icon, { type IconName } from './Icon.svelte';
-  import { INKS, INK_SIZES } from './ink';
+  import { BACKGROUNDS, INKS, INK_SIZES } from './ink';
+  import SelectionBar from './SelectionBar.svelte';
+  import Swatches from './Swatches.svelte';
 
+  const { onGenerate, generating }: { onGenerate: () => void; generating: boolean } = $props();
   const workspace = getWorkspace();
   const { board, camera } = workspace;
 
-  const TOOLS: { tool: Tool & IconName; name: string; key: string }[] = [
+  interface Entry {
+    tool: Tool & IconName;
+    name: string;
+    key?: string;
+  }
+  const ADDING: Entry[] = [
     { tool: 'select', name: 'Select', key: 'V' },
     { tool: 'hand', name: 'Move around', key: 'H' },
     { tool: 'note', name: 'Note', key: 'N' },
+    { tool: 'sheet', name: 'Spreadsheet', key: 'S' },
+  ];
+  const DRAWING: Entry[] = [
     { tool: 'pen', name: 'Pen', key: 'P' },
     { tool: 'eraser', name: 'Eraser', key: 'E' },
-    { tool: 'rectangle', name: 'Rectangle', key: 'R' },
-    { tool: 'ellipse', name: 'Ellipse', key: 'O' },
-    { tool: 'line', name: 'Line', key: 'L' },
-    { tool: 'arrow', name: 'Arrow', key: 'A' },
   ];
-  const DRAWING: Tool[] = ['pen', 'rectangle', 'ellipse', 'line', 'arrow'];
-  const showInk = $derived(DRAWING.includes(workspace.tool));
+  const BOX_TOOLS: Entry[] = [
+    { tool: 'rectangle', name: 'Rectangle', key: 'R' },
+    { tool: 'pill', name: 'Pill' },
+    { tool: 'ellipse', name: 'Ellipse', key: 'O' },
+    { tool: 'diamond', name: 'Diamond', key: 'D' },
+    { tool: 'cylinder', name: 'Cylinder' },
+  ];
+  const LINE_TOOLS: Entry[] = [
+    { tool: 'arrow', name: 'Arrow', key: 'A' },
+    { tool: 'line', name: 'Line', key: 'L' },
+  ];
+  const ROUTES: { route: Route; name: string }[] = [
+    { route: 'straight', name: 'Straight line' },
+    { route: 'elbow', name: 'Line with corners' },
+  ];
+
+  const box = $derived((BOXES as readonly Tool[]).includes(workspace.tool));
+  const line = $derived((LINES as readonly Tool[]).includes(workspace.tool));
+  /** The toolbar shows the shape and the line that were used last. */
+  let lastBox = $state<BoxKind>('rectangle');
+  let lastLine = $state<LineKind>('arrow');
+  $effect(() => {
+    if (box) lastBox = workspace.tool as BoxKind;
+    if (line) lastLine = workspace.tool as LineKind;
+  });
+  const shownBox = $derived(BOX_TOOLS.find(({ tool }) => tool === lastBox)!);
+  const shownLine = $derived(LINE_TOOLS.find(({ tool }) => tool === lastLine)!);
 
   let picker: HTMLInputElement;
 
@@ -30,12 +70,12 @@
   }
 </script>
 
-{#snippet toolButton({ tool, name, key }: (typeof TOOLS)[number])}
+{#snippet toolButton({ tool, name, key }: Entry)}
   <button
     class="icon-button"
     aria-label={name}
     aria-keyshortcuts={key}
-    title="{name} ({key})"
+    title={key ? `${name} (${key})` : name}
     aria-pressed={workspace.tool === tool}
     onclick={() => (workspace.tool = tool)}
   >
@@ -44,22 +84,50 @@
 {/snippet}
 
 <div class="dock">
-  {#if showInk}
-    <div class="ink panel" role="toolbar" aria-label="Ink">
-      {#each INKS as ink (ink.color)}
-        <button
-          class="swatch"
-          style:background={ink.color}
-          aria-label="{ink.name} ink"
-          aria-pressed={workspace.inkColor === ink.color}
-          onclick={() => (workspace.inkColor = ink.color)}
-        ></button>
-      {/each}
+  {#if box || line || workspace.tool === 'pen'}
+    <div class="panel" role="toolbar" aria-label="Drawing options">
+      {#if box}
+        {#each BOX_TOOLS as entry (entry.tool)}
+          {@render toolButton(entry)}
+        {/each}
+        <span class="rule"></span>
+      {:else if line}
+        {#each LINE_TOOLS as entry (entry.tool)}
+          {@render toolButton(entry)}
+        {/each}
+        <span class="rule"></span>
+        {#each ROUTES as { route, name } (route)}
+          <button
+            class="icon-button"
+            aria-label={name}
+            title={name}
+            aria-pressed={workspace.route === route}
+            onclick={() => (workspace.route = route)}
+          >
+            <Icon name={route} />
+          </button>
+        {/each}
+        <span class="rule"></span>
+      {/if}
+      <Swatches
+        options={INKS}
+        chosen={workspace.inkColor}
+        onChoose={(color) => (workspace.inkColor = color)}
+      />
       <span class="rule"></span>
+      {#if box}
+        <Swatches
+          options={BACKGROUNDS}
+          chosen={workspace.fill}
+          onChoose={(fill) => (workspace.fill = fill as Tone)}
+        />
+        <span class="rule"></span>
+      {/if}
       {#each INK_SIZES as { name, size } (size)}
         <button
           class="icon-button"
           aria-label="{name} line"
+          title="{name} line"
           aria-pressed={workspace.inkSize === size}
           onclick={() => (workspace.inkSize = size)}
         >
@@ -67,10 +135,12 @@
         </button>
       {/each}
     </div>
+  {:else}
+    <SelectionBar />
   {/if}
 
-  <div class="tools panel" role="toolbar" aria-label="Tools">
-    {#each TOOLS.slice(0, 3) as entry (entry.tool)}
+  <div class="panel" role="toolbar" aria-label="Tools">
+    {#each ADDING as entry (entry.tool)}
       {@render toolButton(entry)}
     {/each}
     <button
@@ -81,9 +151,22 @@
     >
       <Icon name="file" />
     </button>
-    {#each TOOLS.slice(3) as entry (entry.tool)}
+    <button
+      class="icon-button"
+      aria-label="Generate with Pumas"
+      title="Generate text, pictures or speech with Pumas Library"
+      aria-expanded={generating}
+      aria-pressed={generating}
+      onclick={onGenerate}
+    >
+      <Icon name="sparkle" />
+    </button>
+    <span class="rule"></span>
+    {#each DRAWING as entry (entry.tool)}
       {@render toolButton(entry)}
     {/each}
+    {@render toolButton(shownBox)}
+    {@render toolButton(shownLine)}
     <input
       bind:this={picker}
       type="file"
@@ -151,43 +234,27 @@
     pointer-events: none;
   }
 
-  .tools,
-  .ink {
+  .dock > :global(.panel) {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    justify-content: center;
     gap: 2px;
     max-width: 100%;
     padding: 5px;
-    overflow-x: auto;
     pointer-events: auto;
   }
 
-  .tools :global(.icon-button),
-  .ink :global(.icon-button) {
+  .dock :global(.icon-button) {
     flex: none;
   }
 
-  .rule {
+  .dock :global(.rule) {
     width: 1px;
     height: 24px;
     margin: 0 6px;
     flex: none;
     background: var(--edge);
-  }
-
-  .swatch {
-    width: 26px;
-    height: 26px;
-    margin: 0 4px;
-    flex: none;
-    border: 1.5px solid rgb(23 37 28 / 25%);
-    border-radius: 50%;
-  }
-
-  .swatch[aria-pressed='true'] {
-    box-shadow:
-      0 0 0 2px var(--lichen),
-      0 0 0 4px var(--ink);
   }
 
   .dot {
@@ -217,9 +284,13 @@
     background: var(--lichen-deep);
   }
 
+  /* Out of the way of the panels at the bottom, which can grow in height. */
   @media (max-width: 1040px) {
     .zoom {
-      bottom: 76px;
+      top: 76px;
+      bottom: auto;
+      left: 16px;
+      right: auto;
     }
   }
 

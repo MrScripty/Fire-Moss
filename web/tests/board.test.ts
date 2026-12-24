@@ -50,7 +50,7 @@ describe('board', () => {
     const board = new Board();
     const id = board.add(note('one'));
     const [copy] = board.duplicate([id], 10);
-    board.noteText(copy!)!.insert(3, ' two');
+    board.textOf(copy!)!.insert(3, ' two');
     expect(board.get(id)).toMatchObject({ text: 'one', x: 0 });
     expect(board.get(copy!)).toMatchObject({ text: 'one two', x: 10 });
   });
@@ -60,7 +60,7 @@ describe('board', () => {
     const id = board.add(note());
     const seen: string[][] = [];
     board.onItems((ids) => seen.push([...ids]));
-    board.noteText(id)!.insert(0, 'x');
+    board.textOf(id)!.insert(0, 'x');
     board.update([[id, { x: 5 }]]);
     board.remove([id]);
     expect(seen).toEqual([[id], [id], [id]]);

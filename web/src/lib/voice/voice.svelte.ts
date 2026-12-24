@@ -116,7 +116,8 @@ export class Voice {
     this.#people = people;
     this.#stop = [
       links.on('change', () => this.reconcile()),
-      links.on('track', (peer, track) => {
+      links.on('track', (peer, lane, track) => {
+        if (lane !== 'voice') return;
         this.#tracks.set(peer, track);
         this.#speakers.get(peer)?.playTrack(track);
       }),
@@ -184,7 +185,7 @@ export class Voice {
     for (const [peer, speaker] of [...this.#speakers]) {
       if (present.has(peer)) continue;
       speaker.stop();
-      this.#links.setAudio(peer, null);
+      this.#links.setTrack(peer, 'voice', null);
       this.#speakers.delete(peer);
       this.speaking.delete(peer);
     }
@@ -197,7 +198,7 @@ export class Voice {
         const incoming = this.#tracks.get(peer);
         if (incoming) speaker.playTrack(incoming);
       }
-      this.#links.setAudio(peer, track);
+      this.#links.setTrack(peer, 'voice', track);
     }
   }
 

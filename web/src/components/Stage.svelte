@@ -3,18 +3,24 @@
   import { getWorkspace } from '../lib/context';
   import {
     addNote,
+    boxGesture,
+    branchGesture,
     eraseGesture,
+    holderAt,
+    lineEndGesture,
+    lineGesture,
+    looseLines,
     marqueeGesture,
     moveGesture,
     noteGesture,
     panGesture,
     resizeGesture,
-    shapeGesture,
     strokeGesture,
     type Draft,
     type Gesture,
     type PointerInfo,
   } from '../lib/canvas/gestures';
+  import { isBox, isLine } from '../lib/board/items';
   import { overlaps, strokePath, type Corner } from '../lib/canvas/geometry';
   import Drawing from '../items/Drawing.svelte';
   import Cursors from './Cursors.svelte';
@@ -27,6 +33,8 @@
   const DOUBLE_CLICK_MS = 350;
   const DOUBLE_CLICK_PX = 6;
   const NUDGE = 8;
+  /** What a shape has once it is on the board. */
+  const FINISHED = { type: 'shape', id: 'draft', z: 0, text: '', from: null, to: null } as const;
 
   let stage: HTMLElement;
   let draft = $state.raw<Draft | null>(null);
@@ -41,8 +49,8 @@
   const setDraft = (next: Draft | null) => (draft = next);
 
   /**
-   * Items off screen are left out, except clips, which must keep playing, and
-   * whatever is being edited.
+   * Items off screen are left out, except what can be heard, which must keep
+   * playing, and whatever is being edited.
    */
   const shown = $derived.by(() => {
     const { x, y, w, h } = camera.visible;
@@ -51,6 +59,8 @@
       (item) =>
         item.type === 'audio' ||
         item.type === 'video' ||
+        item.type === 'screen' ||
+        (item.type === 'gallery' && (item.kind === 'audio' || item.kind === 'video')) ||
         item.id === workspace.active ||
         overlaps(item, near),
     );
@@ -87,7 +97,7 @@
   function info(event: PointerEvent): PointerInfo {
     // Mice report a constant 0.5, which `strokePath` reads as "no pressure".
     const pressure = event.pointerType === 'pen' ? event.pressure : 0.5;
-    return { ...at(event), shift: event.shiftKey, pressure };
+    return { ...at(event), shift: event.shiftKey, alt: event.altKey, pressure };
   }
 
   function itemAt(px: number, py: number): string | null {
@@ -132,16 +142,28 @@
       case 'eraser':
         return eraseGesture(workspace, pointer, itemAt);
       case 'note':
-        return noteGesture(workspace, pointer);
+        return noteGesture(workspace, 'text', pointer);
+      case 'sheet':
+        return noteGesture(workspace, 'sheet', pointer);
+      case 'line':
+      case 'arrow':
+        return lineGesture(workspace, tool, pointer, setDraft);
       case 'select':
         break;
       default:
-        return shapeGesture(workspace, tool, pointer, setDraft);
+        return boxGesture(workspace, tool, pointer, setDraft);
     }
 
-    const corner = target.closest<HTMLElement>('[data-corner]')?.dataset.corner;
-    const [only] = selection;
-    if (corner && only) return resizeGesture(workspace, only, corner as Corner, pointer);
+    const handle = target.closest<HTMLElement>('[data-corner], [data-end], [data-branch]')?.dataset;
+    const [first] = selection;
+    const only = first ? items.get(first) : undefined;
+    if (handle && only) {
+      if (handle.corner) return resizeGesture(workspace, only.id, handle.corner as Corner, pointer);
+      if (!handle.end) return branchGesture(workspace, only, pointer, setDraft);
+      if (isLine(only)) {
+        return lineEndGesture(workspace, only, handle.end as 'from' | 'to', setDraft);
+      }
+    }
 
     const id = target.closest<HTMLElement>('[data-item]')?.dataset.item;
     if (!id) return withDoubleClick(pointer, null, marqueeGesture(workspace, pointer, setDraft));
@@ -178,8 +200,12 @@
           ? { time: 0, px: 0, py: 0 }
           : { time: now, px: start.px, py: start.py };
         if (!isDouble) return;
+        const point = camera.toBoard(start.px, start.py);
+        // The middle of a shape without a background belongs to it as well.
+        const around = id ? null : holderAt(workspace, point);
         if (id) open(id);
-        else addNote(workspace, camera.toBoard(start.px, start.py));
+        else if (around && isBox(around)) open(around.id);
+        else addNote(workspace, point);
       },
       cancel: () => inner.cancel(),
     };
@@ -187,8 +213,12 @@
 
   /** Hands input to an item's content, for items that have something to use. */
   function open(id: string) {
-    const type = items.get(id)?.type;
-    if (type === 'note' || type === 'model') {
+    const item = items.get(id);
+    if (!item) return;
+    const { type } = item;
+    const models = type === 'gallery' && item.kind === 'model';
+    if (type === 'note' || type === 'model' || type === 'shape' || models) {
+      if (type === 'shape') workspace.board.ensureText(id);
       workspace.select([id]);
       workspace.activate(id);
     }
@@ -298,10 +328,12 @@
     v: 'select',
     h: 'hand',
     n: 'note',
+    s: 'sheet',
     p: 'pen',
     e: 'eraser',
     r: 'rectangle',
     o: 'ellipse',
+    d: 'diamond',
     l: 'line',
     a: 'arrow',
   } as const;
@@ -372,6 +404,7 @@
       const [dx, dy] = [nudge[0] * step, nudge[1] * step];
       if (selection.size === 0) camera.pan(-dx * 5, -dy * 5);
       else {
+        looseLines(workspace);
         const moved: [string, { x: number; y: number }][] = [];
         for (const id of selection) {
           const item = items.get(id);
@@ -470,18 +503,20 @@
         style:width="{draft.rect.w}px"
         style:height="{draft.rect.h}px"
       >
-        <Drawing item={{ ...draft, ...draft.rect, type: 'shape', id: 'draft', z: 0 }} />
+        <Drawing item={{ ...draft, ...draft.rect, ...FINISHED }} />
       </div>
     {/if}
   </div>
 
-  <SelectionFrame />
+  <SelectionFrame target={draft?.kind === 'shape' ? draft.target : null} />
   <Cursors />
 
   {#if items.size === 0 && !draft}
     <div class="empty">
       <p>This board is empty</p>
-      <p>Double-click to write a note, or drop in pictures, 3D models, audio or video.</p>
+      <p>
+        Double-click to write a note, or drop in pictures, 3D models, audio, video or other files.
+      </p>
     </div>
   {/if}
 </main>
@@ -490,7 +525,8 @@
   .stage {
     position: absolute;
     inset: 0;
-    overflow: hidden;
+    /* Unlike `hidden`, this cannot be scrolled when something inside gets focus. */
+    overflow: clip;
     touch-action: none;
     user-select: none;
     background-color: var(--stone);

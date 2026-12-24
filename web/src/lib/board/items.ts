@@ -7,12 +7,23 @@
 import * as Y from 'yjs';
 import { assetHash, finite, hexColor, isRecord, oneOf, text } from '../decode';
 import { decodeNumbers } from '../net/protocol';
+import { MAX_CELL_TEXT, MAX_COLUMNS, MAX_ROWS, parseRef } from '../sheet/grid';
 
 export const TONES = ['paper', 'moss', 'ember', 'sky', 'sun', 'clear'] as const;
 export type Tone = (typeof TONES)[number];
 
-export const SHAPES = ['rectangle', 'ellipse', 'line', 'arrow'] as const;
-export type ShapeKind = (typeof SHAPES)[number];
+/** Shapes that enclose an area. They can be filled and labelled. */
+export const BOXES = ['rectangle', 'pill', 'ellipse', 'diamond', 'cylinder'] as const;
+/** Shapes with two ends, each of which can hold on to another item. */
+export const LINES = ['line', 'arrow'] as const;
+export const SHAPES = [...BOXES, ...LINES] as const;
+export type BoxKind = (typeof BOXES)[number];
+export type LineKind = (typeof LINES)[number];
+export type ShapeKind = BoxKind | LineKind;
+
+export const ROUTES = ['straight', 'elbow'] as const;
+export type Route = (typeof ROUTES)[number];
+export type Bend = 'across' | 'down';
 
 export const MODEL_FORMATS = ['glb', 'stl', 'obj'] as const;
 export type ModelFormat = (typeof MODEL_FORMATS)[number];
@@ -62,12 +73,22 @@ interface WithAsset extends Base {
   asset: string;
   name: string;
   bytes: number;
+  /** The gallery this belongs to, which then decides where it is shown. */
+  gallery: string | null;
+  /** Order within the gallery. */
+  slot: number;
 }
 
 export interface NoteItem extends Base {
   type: 'note';
   tone: Tone;
   text: string;
+  /** Which of its two contents the note shows. Both are kept. */
+  view: 'text' | 'sheet';
+  /** What was typed into each cell, by reference such as `B3`. */
+  cells: Record<string, string>;
+  rows: number;
+  columns: number;
 }
 
 export interface StrokeItem extends Base {
@@ -89,6 +110,15 @@ export interface ShapeItem extends Base {
   /** For lines: whether they start at the right or bottom edge. */
   flipX: boolean;
   flipY: boolean;
+  /** Background of an enclosed area; `clear` for none. */
+  fill: Tone;
+  text: string;
+  /** For lines: the items their ends hold on to. */
+  from: string | null;
+  to: string | null;
+  route: Route;
+  /** Not stored: whether an elbow leaves sideways, or up and down. */
+  bend: Bend;
 }
 
 export interface ImageItem extends WithAsset {
@@ -115,12 +145,67 @@ export interface FileItem extends WithAsset {
   type: 'file';
 }
 
-export type Item = NoteItem | StrokeItem | ShapeItem | ImageItem | MediaItem | ModelItem | FileItem;
+/** Someone's screen. Only the item is stored; the picture is a live stream. */
+export interface ScreenItem extends Base {
+  type: 'screen';
+  /** Endpoint id of the person sharing. */
+  owner: string;
+}
+
+/** Anything that is a file. Several of one type can share a gallery. */
+export type FileLike = ImageItem | MediaItem | ModelItem | FileItem;
+export type FileLikeType = FileLike['type'];
+export const FILE_LIKE_TYPES = ['image', 'audio', 'video', 'model', 'file'] as const;
+
+export interface GalleryItem extends Base {
+  type: 'gallery';
+  kind: FileLikeType;
+  /** The member on show, for everyone. */
+  current: string | null;
+  /** Not stored: derived from the items that name this gallery. */
+  members: FileLike[];
+}
+
+export type Item = NoteItem | StrokeItem | ShapeItem | FileLike | ScreenItem | GalleryItem;
 
 export type ItemType = Item['type'];
 
+/** Fields with a sensible value when a new item does not mention them. */
+type Defaulted =
+  | 'gallery'
+  | 'slot'
+  | 'view'
+  | 'cells'
+  | 'rows'
+  | 'columns'
+  | 'fill'
+  | 'from'
+  | 'to'
+  | 'route'
+  | 'bend'
+  | 'members';
+
 /** The fields of a new item; its id and stacking order are assigned on insert. */
-export type NewItem = Item extends infer T ? (T extends Item ? Omit<T, 'id' | 'z'> : never) : never;
+export type NewItem = Item extends infer T
+  ? T extends Item
+    ? Omit<T, 'id' | 'z' | Defaulted | (T extends ShapeItem ? 'text' : never)> &
+        Partial<Pick<T, Extract<keyof T, Defaulted | (T extends ShapeItem ? 'text' : never)>>>
+    : never
+  : never;
+
+export function isFileLike(item: Item): item is FileLike {
+  return 'asset' in item;
+}
+
+export function isLine(item: Item): item is ShapeItem & { shape: LineKind } {
+  return item.type === 'shape' && (LINES as readonly string[]).includes(item.shape);
+}
+
+export function isBox(item: Item): item is ShapeItem & { shape: BoxKind } {
+  return item.type === 'shape' && !isLine(item);
+}
+
+export const NEW_SHEET = { rows: 8, columns: 4 } as const;
 
 export const STOPPED: Playback = { playing: false, position: 0, at: 0 };
 
@@ -139,7 +224,16 @@ export function decodeItem(id: string, entry: Y.Map<unknown>): Item | null {
       const content = entry.get('text');
       if (!(content instanceof Y.Text)) return null;
       const tone = oneOf(entry.get('tone'), TONES) ?? 'paper';
-      return { ...base, type: 'note', tone, text: content.toString() };
+      return {
+        ...base,
+        type: 'note',
+        tone,
+        text: content.toString(),
+        view: entry.get('view') === 'sheet' ? 'sheet' : 'text',
+        cells: decodeCells(entry.get('cells')),
+        rows: whole(entry.get('rows'), 1, MAX_ROWS) ?? NEW_SHEET.rows,
+        columns: whole(entry.get('columns'), 1, MAX_COLUMNS) ?? NEW_SHEET.columns,
+      };
     }
     case 'stroke': {
       const color = hexColor(entry.get('color'));
@@ -157,7 +251,22 @@ export function decodeItem(id: string, entry: Y.Map<unknown>): Item | null {
       if (!shape || !color || !size) return null;
       const flipX = entry.get('flipX') === true;
       const flipY = entry.get('flipY') === true;
-      return { ...base, type: 'shape', shape, color, size, flipX, flipY };
+      const label = entry.get('text');
+      return {
+        ...base,
+        type: 'shape',
+        shape,
+        color,
+        size,
+        flipX,
+        flipY,
+        fill: oneOf(entry.get('fill'), TONES) ?? 'clear',
+        text: label instanceof Y.Text ? label.toString() : '',
+        from: text(entry.get('from'), 64),
+        to: text(entry.get('to'), 64),
+        route: oneOf(entry.get('route'), ROUTES) ?? 'straight',
+        bend: base.w >= base.h ? 'across' : 'down',
+      };
     }
     case 'image': {
       const file = decodeAsset(entry);
@@ -185,16 +294,42 @@ export function decodeItem(id: string, entry: Y.Map<unknown>): Item | null {
       const file = decodeAsset(entry);
       return file && { ...base, ...file, type: 'file' };
     }
+    case 'screen': {
+      const owner = text(entry.get('owner'), 128);
+      return owner ? { ...base, type: 'screen', owner } : null;
+    }
+    case 'gallery': {
+      const kind = oneOf(entry.get('kind'), FILE_LIKE_TYPES);
+      const current = text(entry.get('current'), 64);
+      return kind && { ...base, type: 'gallery', kind, current, members: [] };
+    }
     default:
       return null;
   }
 }
 
-function decodeAsset(entry: Y.Map<unknown>): { asset: string; name: string; bytes: number } | null {
+function decodeAsset(entry: Y.Map<unknown>): Omit<WithAsset, keyof Base> | null {
   const asset = assetHash(entry.get('asset'));
   const name = text(entry.get('name'), 300);
   const bytes = finite(entry.get('bytes'), 0, MAX_ASSET_BYTES);
-  return asset && name !== null && bytes !== null ? { asset, name, bytes } : null;
+  if (!asset || name === null || bytes === null) return null;
+  const gallery = text(entry.get('gallery'), 64);
+  return { asset, name, bytes, gallery, slot: finite(entry.get('slot')) ?? 0 };
+}
+
+function whole(value: unknown, min: number, max: number): number | null {
+  const number = finite(value, min, max);
+  return number !== null && Number.isInteger(number) ? number : null;
+}
+
+function decodeCells(value: unknown): Record<string, string> {
+  const cells: Record<string, string> = {};
+  if (!(value instanceof Y.Map)) return cells;
+  for (const [ref, content] of value as Y.Map<unknown>) {
+    const raw = text(content, MAX_CELL_TEXT);
+    if (raw && parseRef(ref)) cells[ref] = raw;
+  }
+  return cells;
 }
 
 function decodePlayback(value: unknown): Playback {

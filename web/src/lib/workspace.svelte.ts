@@ -7,20 +7,32 @@ import { AssetDb } from './assets/db';
 import { itemFromFile } from './assets/import';
 import { AssetLibrary } from './assets/library.svelte';
 import { readBackup, writeBackup, type Backup } from './backup';
-import { Board, byStacking } from './board/board';
-import type { Item } from './board/items';
+import { Board, byStacking, galleryKind } from './board/board';
+import type { Item, Route, ShapeKind, Tone } from './board/items';
 import { People, makeUser } from './board/presence.svelte';
 import { syncDocument } from './board/sync';
+import { BoardView } from './board/view';
 import { Camera } from './canvas/camera.svelte';
-import { boundsOf, type PackedPoints, rowLayout } from './canvas/geometry';
+import {
+  boundsOf,
+  contains,
+  overlaps,
+  type PackedPoints,
+  type Point,
+  type Rect,
+  rowLayout,
+} from './canvas/geometry';
+import type { Format } from './markdown/format';
 import { Links } from './net/links';
 import { Session, loadNetworking } from './net/session';
 import { loadSettings } from './net/settings';
+import { Pumas } from './pumas/pumas.svelte';
+import { canSave, fileName, filesFor, saveFiles } from './save';
+import { Screens } from './screen/screens.svelte';
 import { rememberBoard, type Profile } from './storage';
 import { Voice } from './voice/voice.svelte';
 
-export type Tool =
-  'select' | 'hand' | 'note' | 'pen' | 'eraser' | 'rectangle' | 'ellipse' | 'line' | 'arrow';
+export type Tool = 'select' | 'hand' | 'note' | 'sheet' | 'pen' | 'eraser' | ShapeKind;
 
 /** A stroke someone else is still drawing. */
 export interface LiveStroke {
@@ -48,7 +60,17 @@ export class Workspace {
 
   tool = $state<Tool>('select');
   inkColor = $state('#1c2b21');
-  inkSize = $state(4);
+  inkSize = $state(5);
+  /** Applied to the next shape, like the ink. */
+  fill = $state<Tone>('clear');
+  route = $state<Route>('straight');
+  /** What the dragged items would join if they were released now. */
+  dropTarget = $state<string | null>(null);
+  /** Formats the note being written. */
+  formatter = $state.raw<((format: Format) => void) | null>(null);
+  /** The note that generated text is being written into. */
+  writing = $state<string | null>(null);
+  readonly pumas = new Pumas();
   /** The item whose content, rather than the item itself, takes input. */
   active = $state<string | null>(null);
   online = $state(false);
@@ -63,6 +85,7 @@ export class Workspace {
 
   readonly stacked = $derived([...this.items.values()].sort(byStacking));
 
+  #view: BoardView;
   #nextNotice = 0;
   #stop: (() => void)[] = [];
 
@@ -73,6 +96,7 @@ export class Workspace {
     readonly links: Links,
     readonly assets: AssetLibrary,
     readonly voice: Voice,
+    readonly screens: Screens,
     readonly room: string,
     /** Rejoins this room; contains the secret but no addresses. */
     readonly bare: string,
@@ -80,6 +104,7 @@ export class Workspace {
     owned: (() => void)[],
   ) {
     this.profile = profile;
+    this.#view = new BoardView(board);
     this.#stop.push(...owned);
     this.#watchBoard();
     this.#watchSession();
@@ -108,12 +133,19 @@ export class Workspace {
       selection: [],
       editing: null,
       voice: null,
+      cell: null,
+      screen: null,
     });
     const links = new Links(session, settings.stunUrls, (hash) => db.get(hash));
     const assets = new AssetLibrary(db, session, links);
     const voice = new Voice(session, links, people);
     const stopSync = syncDocument(doc, session);
+    const screens = new Screens(session, links, people, board);
+    const stopSharing = () => screens.stop();
+    window.addEventListener('pagehide', stopSharing);
     const owned = [
+      () => window.removeEventListener('pagehide', stopSharing),
+      () => screens.close(),
       () => void voice.close(),
       () => assets.close(),
       () => links.close(),
@@ -131,6 +163,7 @@ export class Workspace {
       links,
       assets,
       voice,
+      screens,
       room,
       bareInvite(invite),
       profile,
@@ -146,13 +179,14 @@ export class Workspace {
 
   #watchBoard(): void {
     const refresh = (ids: Iterable<string>) => {
-      for (const id of ids) {
-        const item = this.board.get(id);
+      for (const [id, item] of this.#view.update(ids)) {
         if (item) {
           this.items.set(id, item);
           this.liveStrokes.delete(id);
         } else {
           this.items.delete(id);
+          // Nobody should keep sending their screen without seeing that they do.
+          if (id === this.screens.sharing) this.screens.stop();
           this.selection.delete(id);
           if (this.active === id) this.activate(null);
         }
@@ -231,10 +265,12 @@ export class Workspace {
     if (this.active === id) return;
     this.active = id;
     this.people.set('editing', id);
+    this.people.set('cell', null);
     this.board.checkpoint();
   }
 
   removeSelected(): void {
+    for (const id of this.selection) if (id === this.screens.sharing) this.screens.stop();
     this.board.checkpoint();
     this.board.remove([...this.selection]);
     this.select([]);
@@ -244,6 +280,7 @@ export class Workspace {
 
   /** The first file is centred on (x, y) and the rest follow in rows. */
   async addFiles(files: Iterable<File>, x: number, y: number): Promise<void> {
+    const at = { x, y };
     const added: string[] = [];
     // Files added twice at the same place should not hide each other.
     const taken = () =>
@@ -259,7 +296,10 @@ export class Workspace {
     for (const file of files) {
       try {
         const item = await itemFromFile(file, x, y, (data) => this.assets.add(data));
-        added.push(this.board.add({ ...item, ...place(item) }));
+        const id = this.board.add({ ...item, ...place(item) });
+        const into = 'asset' in item && this.#galleryAt(at, item.type);
+        if (into) this.board.collect(into, [id]);
+        added.push(into || id);
       } catch (error) {
         this.notify(messageOf(error, `Could not add ${file.name}`), 'error');
       }
@@ -267,10 +307,36 @@ export class Workspace {
     if (added.length > 0) this.select(added);
   }
 
+  /** Files dropped on a gallery of their kind join it. */
+  #galleryAt(at: Point, kind: string): string | null {
+    const gallery = this.stacked.findLast(
+      (item) => item.type === 'gallery' && galleryKind(item) === kind && contains(item, at),
+    );
+    return gallery?.id ?? null;
+  }
+
+  /** Every file on the board, by name. */
+  files() {
+    // Read so that lists of files refresh whenever anything on the board does.
+    void this.stacked;
+    return this.#view.files().sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /** Saves what the items hold to this computer. */
+  async save(items: Item[]): Promise<void> {
+    const wanted = items.filter(canSave);
+    try {
+      const files = await Promise.all(wanted.map((item) => filesFor(item, this.assets)));
+      await saveFiles(files.flat(), `${fileName(this.title) || 'board'} files`);
+    } catch (error) {
+      this.notify(messageOf(error, 'Could not save the files'), 'error');
+    }
+  }
+
   /** Notes how many files could not be included. */
   async backup(): Promise<{ file: Blob; missing: number }> {
     const hashes = new Set<string>();
-    for (const item of this.items.values()) if ('asset' in item) hashes.add(item.asset);
+    for (const { asset } of this.#view.files()) hashes.add(asset);
     const assets: Backup['assets'] = [];
     for (const hash of hashes) {
       const state = this.assets.states.get(hash);
@@ -286,6 +352,23 @@ export class Workspace {
   setProfile(profile: Profile): void {
     this.profile = profile;
     this.people.set('user', makeUser(profile.name, profile.color));
+  }
+
+  /** Selects an item and brings it into view. Files in a gallery are turned to. */
+  find(id: string): void {
+    const item = this.board.get(id);
+    const gallery = item && 'gallery' in item ? item.gallery : null;
+    if (gallery && this.items.has(gallery)) this.board.turnTo(gallery, id);
+    const shown = this.items.get(id) ?? this.items.get(gallery ?? '');
+    if (!shown) return;
+    this.select([shown.id]);
+    this.reveal(shown);
+  }
+
+  reveal(rect: Rect): void {
+    if (overlaps(rect, this.camera.visible)) return;
+    this.following = null;
+    this.camera.centerOn({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 });
   }
 
   fitAll(): void {

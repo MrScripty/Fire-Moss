@@ -2,12 +2,29 @@
  * What the pointer does on the board. One gesture runs at a time, from the
  * first pointer going down until the last one goes up.
  */
-import type { Patch } from '../board/board';
-import type { ShapeKind } from '../board/items';
+import { galleryKind, type Patch } from '../board/board';
+import { attach, endsOf, holderOf, lineBox } from '../board/diagram';
+import {
+  BOXES,
+  isBox,
+  isLine,
+  NEW_SHEET,
+  type Bend,
+  type BoxKind,
+  type Item,
+  type LineKind,
+  type NewItem,
+  type Route,
+  type ShapeItem,
+  type ShapeKind,
+  type Tone,
+} from '../board/items';
 import { MAX_STROKE_CHUNK } from '../net/protocol';
 import type { Workspace } from '../workspace.svelte';
 import {
   boxStroke,
+  contains,
+  coverage,
   overlaps,
   packPoint,
   rectBetween,
@@ -29,6 +46,11 @@ export type Draft =
       flipY: boolean;
       color: string;
       size: number;
+      fill: Tone;
+      route: Route;
+      bend: Bend;
+      /** The item a line would hold on to if it ended here. */
+      target: string | null;
     }
   | { kind: 'marquee'; rect: Rect };
 
@@ -37,6 +59,7 @@ export interface PointerInfo {
   px: number;
   py: number;
   shift: boolean;
+  alt: boolean;
   pressure: number;
 }
 
@@ -50,6 +73,10 @@ export interface Gesture {
 const DRAG_THRESHOLD_PX = 4;
 const STROKE_SEND_MS = 50;
 const NOTE_SIZE = { w: 240, h: 180 };
+/** Shows every row of a new sheet, also below the line for editing. */
+const SHEET_SIZE = { w: 420, h: 250 };
+/** Items this much on top of each other are meant to go together. */
+const TOGETHER = 0.5;
 
 /** Runs `apply` at most once per frame, always with the newest value. */
 function perFrame<T>(apply: (value: T) => void) {
@@ -90,6 +117,23 @@ export function panGesture({ camera }: Workspace, start: PointerInfo): Gesture {
   };
 }
 
+/**
+ * Prepares selected lines for moving. One that is moved by itself lets go of
+ * its items; one that moves together with them keeps holding on.
+ */
+export function looseLines({ board, items, selection }: Workspace): void {
+  for (const id of selection) {
+    const line = items.get(id);
+    if (!line || !isLine(line)) continue;
+    const { from, to } = line;
+    const ends = Object.entries({ from, to }).filter(([, end]) => end && !selection.has(end));
+    board.detach(
+      id,
+      ends.map(([name]) => name as 'from' | 'to'),
+    );
+  }
+}
+
 export function moveGesture(
   workspace: Workspace,
   start: PointerInfo,
@@ -97,10 +141,8 @@ export function moveGesture(
 ): Gesture {
   const { board, camera, items, selection } = workspace;
   const origins = new Map<string, Point>();
-  for (const id of selection) {
-    const item = items.get(id);
-    if (item) origins.set(id, { x: item.x, y: item.y });
-  }
+  const chosen = [...selection].map((id) => items.get(id)).filter((item) => item !== undefined);
+  for (const { id, x, y } of chosen) origins.set(id, { x, y });
   let dragging = false;
   const apply = perFrame(({ dx, dy }: { dx: number; dy: number }) =>
     board.update([...origins].map(([id, at]) => [id, { x: at.x + dx, y: at.y + dy }])),
@@ -113,18 +155,66 @@ export function moveGesture(
         if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
         dragging = true;
         board.checkpoint();
+        looseLines(workspace);
       }
       apply.push({ dx: dx / camera.zoom, dy: dy / camera.zoom });
+      const at = camera.toBoard(pointer.px, pointer.py);
+      workspace.dropTarget = pointer.alt ? null : joinable(workspace, at);
     },
     end() {
       apply.flush();
-      if (dragging) board.checkpoint();
-      else onClick();
+      const target = workspace.dropTarget;
+      workspace.dropTarget = null;
+      if (!dragging) {
+        onClick();
+        return;
+      }
+      const gallery = target && board.collect(target, [...selection]);
+      if (gallery) workspace.select([gallery]);
+      board.checkpoint();
     },
     cancel() {
       apply.flush();
+      workspace.dropTarget = null;
     },
   };
+}
+
+/**
+ * The file or gallery that the dragged items would join: one of the same kind
+ * that the pointer is over, or that is largely covered.
+ */
+function joinable({ items, selection, stacked }: Workspace, at: Point): string | null {
+  const dragged = [...selection].map((id) => items.get(id)).filter((item) => item !== undefined);
+  const [first] = dragged;
+  const kind = first && galleryKind(first);
+  if (!kind || !dragged.every((item) => galleryKind(item) === kind)) return null;
+  const target = stacked.findLast(
+    (item) =>
+      !selection.has(item.id) &&
+      galleryKind(item) === kind &&
+      (contains(item, at) || dragged.some((moving) => coverage(moving, item) >= TOGETHER)),
+  );
+  return target?.id ?? null;
+}
+
+/** The topmost item at a point that a line can hold on to. */
+export function holderAt({ stacked }: Workspace, at: Point, except?: string): Item | null {
+  const under = (item: Item) => {
+    const holder = item.id !== except && holderOf(item);
+    return holder !== false && holder !== null && contains(holder, at);
+  };
+  // Small items win, so that shapes inside a larger frame can be reached.
+  const found = stacked.filter(under);
+  const outlined = (item: Item) => isBox(item) && item.fill === 'clear';
+  return found.findLast((item) => !outlined(item)) ?? smallest(found);
+}
+
+function smallest(items: Item[]): Item | null {
+  return items.reduce<Item | null>(
+    (least, item) => (!least || item.w * item.h <= least.w * least.h ? item : least),
+    null,
+  );
 }
 
 export function resizeGesture(
@@ -136,7 +226,7 @@ export function resizeGesture(
   const item = items.get(id);
   if (!item) return null;
   const origin: Rect = { x: item.x, y: item.y, w: item.w, h: item.h };
-  const fixedAspect = item.type === 'image' || item.type === 'stroke' || item.type === 'video';
+  const fixedAspect = ['image', 'stroke', 'video', 'screen'].includes(item.type);
   board.checkpoint();
   const apply = perFrame((patch: Patch) => board.update([[id, patch]]));
   return {
@@ -222,53 +312,191 @@ export function strokeGesture(
   };
 }
 
-export function shapeGesture(
+/** Draws an enclosed shape. */
+export function boxGesture(
   workspace: Workspace,
-  shape: ShapeKind,
+  shape: BoxKind,
   start: PointerInfo,
   setDraft: (draft: Draft | null) => void,
 ): Gesture {
-  const { board, camera, inkColor: color, inkSize } = workspace;
+  const { board, camera, inkColor: color, inkSize, fill } = workspace;
   const size = inkSize / camera.zoom;
-  const isLine = shape === 'line' || shape === 'arrow';
   const from = camera.toBoard(start.px, start.py);
-  let draft: Extract<Draft, { kind: 'shape' }> | null = null;
+  let rect: Rect | null = null;
+  const look = { shape, color, size, fill, flipX: false, flipY: false };
   return {
     move(pointer) {
       const to = camera.toBoard(pointer.px, pointer.py);
-      if (pointer.shift) constrain(from, to, isLine);
-      draft = {
-        kind: 'shape',
-        shape,
-        rect: rectBetween(from, to),
-        flipX: to.x < from.x,
-        flipY: to.y < from.y,
-        color,
-        size,
-      };
-      setDraft(draft);
+      if (pointer.shift) constrain(from, to, false);
+      rect = rectBetween(from, to);
+      setDraft({ kind: 'shape', ...look, rect, route: 'straight', bend: 'across', target: null });
     },
     end() {
       setDraft(null);
-      if (!draft || Math.hypot(draft.rect.w, draft.rect.h) * camera.zoom < DRAG_THRESHOLD_PX)
-        return;
-      const { rect, flipX, flipY } = draft;
       board.checkpoint();
-      const id = board.add({
-        type: 'shape',
-        shape,
-        x: rect.x,
-        y: rect.y,
-        // A perfectly straight line still needs an area.
-        w: Math.max(rect.w, 0.5),
-        h: Math.max(rect.h, 0.5),
-        color,
-        size,
-        flipX,
-        flipY,
-      });
+      // A click without a drag places a shape of a handy size.
+      if (!rect || Math.hypot(rect.w, rect.h) * camera.zoom < DRAG_THRESHOLD_PX) {
+        rect = { x: from.x - 80, y: from.y - 45, w: 160, h: 90 };
+      }
+      const { x, y, w, h } = rect;
+      const id = board.add({ type: 'shape', ...look, x, y, w: Math.max(w, 1), h: Math.max(h, 1) });
       workspace.tool = 'select';
       workspace.select([id]);
+    },
+    cancel: () => setDraft(null),
+  };
+}
+
+/** Follows the free end of a line whose other end stays put. */
+function lineEnd(
+  workspace: Workspace,
+  look: { shape: LineKind; color: string; size: number; route: Route },
+  fixed: { point: Point; item: string | null },
+  /** Whether the end being dragged is the one the line starts from. */
+  reversed: boolean,
+  setDraft: (draft: Draft | null) => void,
+) {
+  const { camera, items } = workspace;
+  const fixedItem = fixed.item ? (items.get(fixed.item) ?? null) : null;
+  let ends: ReturnType<typeof attach> | null = null;
+  let target: Item | null = null;
+  return {
+    move(pointer: PointerInfo) {
+      const point = camera.toBoard(pointer.px, pointer.py);
+      target = pointer.alt ? null : holderAt(workspace, point, fixed.item ?? undefined);
+      if (pointer.shift && !target) constrain(fixed.point, point, true);
+      const [from, to] = reversed ? [point, fixed.point] : [fixed.point, point];
+      const [a, b] = reversed ? [target, fixedItem] : [fixedItem, target];
+      ends = attach({ from, to }, a && holderOf(a), b && holderOf(b), look.route);
+      const { flipX, flipY, ...rect } = lineBox(ends);
+      setDraft({
+        kind: 'shape',
+        ...look,
+        fill: 'clear',
+        rect,
+        flipX,
+        flipY,
+        bend: ends.bend,
+        target: target?.id ?? null,
+      });
+    },
+    /** Null when the pointer never moved. */
+    result() {
+      setDraft(null);
+      if (!ends) return null;
+      const ids = [fixed.item, target?.id ?? null];
+      const [from, to] = reversed ? ids.reverse() : ids;
+      return { box: lineBox(ends), from: from!, to: to!, target };
+    },
+  };
+}
+
+/** Draws a line, which holds on to whatever items it starts and ends on. */
+export function lineGesture(
+  workspace: Workspace,
+  shape: LineKind,
+  start: PointerInfo,
+  setDraft: (draft: Draft | null) => void,
+): Gesture {
+  const { board, camera, inkColor: color, inkSize, route } = workspace;
+  const look = { shape, color, size: inkSize / camera.zoom, route };
+  const point = camera.toBoard(start.px, start.py);
+  const item = start.alt ? null : (holderAt(workspace, point)?.id ?? null);
+  const end = lineEnd(workspace, look, { point, item }, false, setDraft);
+  return {
+    move: end.move,
+    end() {
+      const line = end.result();
+      if (!line || Math.hypot(line.box.w, line.box.h) * camera.zoom < DRAG_THRESHOLD_PX) return;
+      board.checkpoint();
+      const { box, from, to } = line;
+      const id = board.add({ type: 'shape', ...look, ...box, from, to });
+      workspace.tool = 'select';
+      workspace.select([id]);
+    },
+    cancel: () => setDraft(null),
+  };
+}
+
+/** Moves one end of an existing line, onto another item or off it. */
+export function lineEndGesture(
+  workspace: Workspace,
+  line: ShapeItem,
+  which: 'from' | 'to',
+  setDraft: (draft: Draft | null) => void,
+): Gesture {
+  const other = which === 'from' ? 'to' : 'from';
+  const { color, size, route } = line;
+  const look = { shape: line.shape as LineKind, color, size, route };
+  const fixed = { point: endsOf(line)[other], item: line[other] };
+  const end = lineEnd(workspace, look, fixed, which === 'from', setDraft);
+  return {
+    move: end.move,
+    end() {
+      const moved = end.result();
+      if (!moved) return;
+      workspace.board.checkpoint();
+      workspace.board.reconnect(line.id, moved.box, moved.from, moved.to);
+      workspace.board.checkpoint();
+    },
+    cancel: () => setDraft(null),
+  };
+}
+
+/**
+ * Pulls an arrow out of an item. Letting go over empty space adds a shape like
+ * the first one there, so a diagram can be built without changing tools.
+ */
+export function branchGesture(
+  workspace: Workspace,
+  source: Item,
+  start: PointerInfo,
+  setDraft: (draft: Draft | null) => void,
+): Gesture {
+  const { board, camera, inkColor, inkSize, route } = workspace;
+  const likeSource = isBox(source) ? source : null;
+  const look = {
+    shape: 'arrow' as const,
+    color: likeSource?.color ?? inkColor,
+    size: likeSource?.size ?? inkSize / camera.zoom,
+    route,
+  };
+  const point = camera.toBoard(start.px, start.py);
+  const end = lineEnd(workspace, look, { point, item: source.id }, false, setDraft);
+  let last = start;
+  return {
+    move(pointer) {
+      last = pointer;
+      end.move(pointer);
+    },
+    end() {
+      const line = end.result();
+      const far = Math.hypot(last.px - start.px, last.py - start.py) >= DRAG_THRESHOLD_PX * 4;
+      if (!line || !far) return;
+      board.checkpoint();
+      let { to } = line;
+      if (!to && !last.alt) {
+        const at = camera.toBoard(last.px, last.py);
+        const { shape, color, size, fill, w, h } = likeSource ?? {
+          ...look,
+          shape: BOXES[0],
+          fill: workspace.fill,
+          w: 160,
+          h: 90,
+        };
+        const box: NewItem = {
+          type: 'shape',
+          ...{ shape, color, size, fill, w, h, flipX: false, flipY: false },
+          x: at.x - w / 2,
+          y: at.y - h / 2,
+        };
+        to = board.add(box);
+      }
+      board.add({ type: 'shape', ...look, ...line.box, from: source.id, to });
+      if (to && !line.to) {
+        workspace.select([to]);
+        workspace.activate(to);
+      }
     },
     cancel: () => setDraft(null),
   };
@@ -307,27 +535,39 @@ export function eraseGesture(
   return { move: erase, end() {}, cancel() {} };
 }
 
-export function noteGesture(workspace: Workspace, start: PointerInfo): Gesture {
+export function noteGesture(
+  workspace: Workspace,
+  view: 'text' | 'sheet',
+  start: PointerInfo,
+): Gesture {
   return {
     move() {},
     end() {
-      addNote(workspace, workspace.camera.toBoard(start.px, start.py));
+      addNote(workspace, workspace.camera.toBoard(start.px, start.py), view);
       workspace.tool = 'select';
     },
     cancel() {},
   };
 }
 
-/** Puts an empty note at `center` and starts editing it. */
-export function addNote(workspace: Workspace, center: Point): void {
+/** Puts an empty note or spreadsheet at `center` and starts editing it. */
+export function addNote(
+  workspace: Workspace,
+  center: Point,
+  view: 'text' | 'sheet' = 'text',
+): void {
+  const { w, h } = view === 'sheet' ? SHEET_SIZE : NOTE_SIZE;
   workspace.board.checkpoint();
   const id = workspace.board.add({
     type: 'note',
-    tone: 'sun',
+    tone: view === 'sheet' ? 'paper' : 'sun',
     text: '',
-    x: center.x - NOTE_SIZE.w / 2,
-    y: center.y - NOTE_SIZE.h / 2,
-    ...NOTE_SIZE,
+    view,
+    ...NEW_SHEET,
+    x: center.x - w / 2,
+    y: center.y - h / 2,
+    w,
+    h,
   });
   workspace.select([id]);
   workspace.activate(id);

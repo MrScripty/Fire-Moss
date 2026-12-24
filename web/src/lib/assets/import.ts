@@ -7,6 +7,7 @@ import {
   type ModelFormat,
   type NewItem,
 } from '../board/items';
+import { gridFrom, MAX_CELL_TEXT, MAX_COLUMNS, MAX_ROWS, parseCsv } from '../sheet/grid';
 
 const TEXT_LIMIT = 200_000;
 const MAX_SIDE = 480;
@@ -45,6 +46,7 @@ export type FileKind =
   | { type: 'video'; mime: (typeof VIDEO_TYPES)[number] }
   | { type: 'model'; format: ModelFormat }
   | { type: 'text' }
+  | { type: 'table' }
   | { type: 'file' };
 
 export function classify(name: string, reportedType: string): FileKind {
@@ -59,6 +61,7 @@ export function classify(name: string, reportedType: string): FileKind {
   const video = VIDEO_TYPES.find((type) => type === mime);
   if (video) return { type: 'video', mime: video };
   if (ext === 'txt' || ext === 'md') return { type: 'text' };
+  if (ext === 'csv' || ext === 'tsv') return { type: 'table' };
   return { type: 'file' };
 }
 
@@ -78,6 +81,11 @@ export async function itemFromFile(
   if (kind.type === 'text' && file.size <= TEXT_LIMIT) {
     const text = await file.text();
     return { type: 'note', tone: 'paper', text, x: x - 160, y: y - 120, w: 320, h: 240 };
+  }
+  if (kind.type === 'table' && file.size <= TEXT_LIMIT) {
+    const table = readTable(file.name, await file.text());
+    // One that is too large for a note stays whole as a file.
+    if (table) return sheetNote(table, x, y);
   }
   // Measure first, so a broken file is reported before it is shared.
   const { w, h } = await measure(file, kind);
@@ -102,6 +110,25 @@ export async function itemFromFile(
     default:
       return { ...base, type: 'file' };
   }
+}
+
+function readTable(name: string, text: string): string[][] | null {
+  const lines = text.replaceAll('\r\n', '\n').replace(/\n+$/, '');
+  const table =
+    extension(name) === 'tsv' ? lines.split('\n').map((line) => line.split('\t')) : parseCsv(lines);
+  const fits =
+    table.length <= MAX_ROWS &&
+    table.every((row) => row.length <= MAX_COLUMNS) &&
+    table.flat().every((field) => field.length <= MAX_CELL_TEXT);
+  return fits ? table : null;
+}
+
+function sheetNote(table: string[][], x: number, y: number): NewItem {
+  const grid = gridFrom(table);
+  const w = Math.min(720, Math.max(320, 34 + grid.columns * 96));
+  const h = Math.min(480, Math.max(150, 60 + grid.rows * 24));
+  const place = { x: x - w / 2, y: y - h / 2, w, h };
+  return { type: 'note', tone: 'paper', text: '', view: 'sheet', ...grid, ...place };
 }
 
 async function measure(file: File, kind: FileKind): Promise<{ w: number; h: number }> {

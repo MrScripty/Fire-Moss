@@ -41,6 +41,34 @@ for (const [name, tag, mimeType] of [
   });
 }
 
+test('the picture follows the timeline while it is dragged', async ({ person }) => {
+  const [ana, ben] = await together(person);
+  await ana.addFiles('e2e/fixtures/bars.webm');
+  const slider = ana.page.getByLabel('Position in bars.webm');
+  await ana.page.getByRole('button', { name: 'Play bars.webm' }).click();
+  await expect.poll(() => time(ben.page, 'video')).toBeGreaterThan(0.2);
+  const length = await ana.page
+    .locator('video')
+    .evaluate((video: HTMLVideoElement) => video.duration);
+
+  const box = (await slider.boundingBox())!;
+  const at = (share: number) =>
+    [box.x + 8 + (box.width - 16) * share, box.y + box.height / 2] as const;
+  await ana.page.mouse.move(...at(0.2));
+  await ana.page.mouse.down();
+  for (const share of [0.3, 0.7, 0.5]) {
+    await ana.page.mouse.move(...at(share), { steps: 4 });
+    // The button is still down.
+    await expect.poll(() => time(ana.page, 'video')).toBeCloseTo(length * share, 0.9);
+    expect(Number(await slider.inputValue())).toBeCloseTo(length * share, 0.9);
+    await ana.page.mouse.move(at(share)[0] + 1, at(share)[1]);
+    await expect.poll(() => time(ben.page, 'video')).toBeCloseTo(length * share, 0.9);
+  }
+  await ana.page.mouse.up();
+  // It was playing before, so it plays on.
+  for (const { page } of [ana, ben]) await expect.poll(() => paused(page, 'video')).toBe(false);
+});
+
 /** How much of the model's canvas is clearly red. */
 const redness = ({ page }: Person) =>
   page.locator('[data-type=model] canvas').evaluate((canvas: HTMLCanvasElement) => {
@@ -75,12 +103,12 @@ test('a damaged file is reported instead of shared', async ({ person }) => {
   await expect(ana.page.locator('[data-item]')).toHaveCount(0);
 });
 
-test('other files can be downloaded', async ({ person }) => {
+test('other files can be saved', async ({ person }) => {
   const [ana, ben] = await together(person);
   await ana.addFiles({ name: 'plan.html', mimeType: 'text/html', buffer: Buffer.from('<b>hi') });
   const [download] = await Promise.all([
     ben.page.waitForEvent('download'),
-    ben.page.getByRole('link', { name: 'Download plan.html' }).click(),
+    ben.page.getByRole('button', { name: 'Save plan.html' }).click(),
   ]);
   expect(download.suggestedFilename()).toBe('plan.html');
 });

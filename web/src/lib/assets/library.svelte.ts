@@ -22,6 +22,8 @@ export class AssetLibrary {
   #links: Links;
   #urls = new Map<string, string>();
   #waiting: string[] = [];
+  /** Called when any download ends, however it went. */
+  #settled: (() => void)[] = [];
   #active = 0;
   #closed = false;
   #retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -43,6 +45,20 @@ export class AssetLibrary {
     await this.#db.put(hash, new Blob([data]));
     this.states.set(hash, { status: 'ready', blob: new Blob([data]) });
     return hash;
+  }
+
+  /** Waits for an asset. Rejects when nobody who is here has it. */
+  async load(hash: string, name: string): Promise<Blob> {
+    this.want(hash);
+    if (this.states.get(hash)?.status === 'missing') this.#retryMissing();
+    for (;;) {
+      const state = this.states.get(hash);
+      if (state?.status === 'ready') return state.blob;
+      if (state?.status !== 'loading' || this.#closed) {
+        throw new Error(`Nobody here has ${name} yet. Try again when someone who does joins.`);
+      }
+      await new Promise<void>((resolve) => this.#settled.push(resolve));
+    }
   }
 
   /** Starts loading an asset unless that already happened. */
@@ -68,6 +84,7 @@ export class AssetLibrary {
           if (this.#closed) return;
           this.states.set(hash, blob ? { status: 'ready', blob } : { status: 'missing' });
           if (!blob) this.#scheduleRetry();
+          for (const wake of this.#settled.splice(0)) wake();
           this.#pump();
         });
     }
@@ -130,6 +147,7 @@ export class AssetLibrary {
     this.#closed = true;
     clearTimeout(this.#retryTimer);
     this.#stop();
+    for (const wake of this.#settled.splice(0)) wake();
     for (const url of this.#urls.values()) URL.revokeObjectURL(url);
   }
 }
