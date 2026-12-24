@@ -399,6 +399,7 @@ export class Workspace {
       noteMove(from, this.room, invite);
       replaceBoard(from, this.#entry());
       moveRead(from, this.room);
+      void this.linked.follow(from);
       this.store.moveTo(from, this.room).catch(failed);
       this.#store(MEMORY);
       this.#store(CONTACTS);

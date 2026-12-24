@@ -127,6 +127,18 @@ export function currentInvite(room: string): string | null {
   return invite;
 }
 
+/** All rooms that led here, whether or not they were copied. */
+export function formerRooms(to: string): string[] {
+  const list = moves();
+  const found = new Set<string>([to]);
+  // Grows while it is gone through.
+  for (const room of found) {
+    for (const move of list) if (move.to === room) found.add(move.from);
+  }
+  found.delete(to);
+  return [...found];
+}
+
 /** Rooms that led here and whose stored data may not be here yet, oldest first. */
 export function unfinishedMoves(to: string): string[] {
   const list = moves();

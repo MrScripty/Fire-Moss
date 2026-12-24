@@ -233,7 +233,8 @@ export class People {
       ...presence.presenting,
       inviting: canEdit && presence.presenting.inviting,
     };
-    this.others.set(peer, { ...presence, screen, presenting, canEdit });
+    const linked = (canEdit && presence.linked) || [];
+    this.others.set(peer, { ...presence, screen, presenting, linked, canEdit });
   }
 
   #forget(peer: string): void {

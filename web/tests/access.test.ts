@@ -9,6 +9,7 @@ import { maySend, type Control, type Message } from '../src/lib/net/protocol';
 import {
   currentInvite,
   finishMove,
+  formerRooms,
   noteMove,
   recentBoards,
   rememberBoard,
@@ -173,6 +174,7 @@ describe('someone who may only look', () => {
         voice: null,
         presenting: { area: 'area', closeUp: null, inviting: true, laser: false },
         following: null,
+        linked: [{ name: 'renders', kind: 'folder' }],
       });
     const ana = person('ana', true);
     person('ben', true);
@@ -182,10 +184,12 @@ describe('someone who may only look', () => {
     expect(ana.others.get('ben')).toMatchObject({
       ...{ canEdit: true, screen: 'item' },
       presenting: { inviting: true },
+      linked: [{ name: 'renders', kind: 'folder' }],
     });
     expect(ana.others.get('vera')).toMatchObject({
       ...{ canEdit: false, screen: null },
       presenting: { area: 'area', inviting: false },
+      linked: [],
     });
   });
 });
@@ -216,6 +220,7 @@ describe('a link that was replaced', () => {
     noteMove('b', 'a', 'to a');
     expect(currentInvite('a')).toBe('to a');
     expect(unfinishedMoves('a')).toEqual(['b']);
+    expect(formerRooms('a')).toEqual(['b']);
   });
 
   it('knows whose stored data was not copied yet', () => {
@@ -226,6 +231,8 @@ describe('a link that was replaced', () => {
     expect(unfinishedMoves('c')).toEqual(['b']);
     finishMove('b');
     expect(unfinishedMoves('c')).toEqual([]);
+    expect(formerRooms('c')).toEqual(['b', 'a']);
+    expect(formerRooms('a')).toEqual([]);
     expect(currentInvite('a')).toBe('to c');
   });
 

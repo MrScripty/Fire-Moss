@@ -3,6 +3,7 @@ import { SvelteMap } from 'svelte/reactivity';
 import { fileKind } from '../assets/import';
 import { isFileLike, type FileLike } from '../board/items';
 import { MAX_LINKED } from '../board/presence.svelte';
+import { formerRooms } from '../storage';
 import { messageOf, type Workspace } from '../workspace.svelte';
 import { askToRead, choose, list, type Handle, type Listing } from './browser';
 import { Link } from './link.svelte';
@@ -40,8 +41,13 @@ export class Linked {
 
   /** Takes up the links from an earlier visit. */
   async resume(): Promise<void> {
+    // Linked files change the board, which not everyone may.
+    if (!this.#workspace.canEdit) return;
+    const { room } = this.#workspace;
     try {
-      for (const record of await this.#store.inRoom(this.#workspace.room)) {
+      // The tab may have closed before links could follow a replaced link.
+      for (const from of formerRooms(room)) await this.#store.move(from, room);
+      for (const record of await this.#store.inRoom(room)) {
         if (!this.#closed) this.#begin(record);
       }
     } catch (error) {
@@ -50,10 +56,25 @@ export class Linked {
     }
   }
 
+  /** The link to the board was replaced. What is running here goes on. */
+  async follow(from: string): Promise<void> {
+    try {
+      await this.#store.move(from, this.#workspace.room);
+    } catch (error) {
+      // Tried again when the board is opened the next time.
+      console.warn('Could not take linked files along', error);
+    }
+  }
+
+  /** Always under the room that the board has now, which can change at any time. */
+  #save(record: LinkRecord): Promise<void> {
+    return this.#store.put({ ...record, room: this.#workspace.room });
+  }
+
   #begin(record: LinkRecord): void {
     const link = new Link(this.#workspace, record, {
       load: (id) => this.#store.get(id),
-      save: (changed) => this.#store.put(changed),
+      save: (changed) => this.#save(changed),
     });
     this.links.set(link.id, link);
     void link.start();
@@ -81,6 +102,7 @@ export class Linked {
 
   /** `from` says whether to add what is there now, or only what is saved from now on. */
   async link({ handle, listing }: Choice, from: 'now' | 'next', item?: string): Promise<void> {
+    if (!this.#workspace.mayEdit()) return;
     const record: LinkRecord = {
       id: crypto.randomUUID(),
       room: this.#workspace.room,
@@ -107,7 +129,7 @@ export class Linked {
         if (file) record.seen.set(name, signatureOf(file));
       }
     }
-    await this.#store.put(record);
+    await this.#save(record);
     this.#begin(record);
   }
 

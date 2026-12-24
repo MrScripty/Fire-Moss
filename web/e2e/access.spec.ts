@@ -259,6 +259,7 @@ test('both kinds of link to one board stay apart in the same browser', async ({ 
   // What was seen is still there when nobody else is.
   await ana.context.close();
   await boards.filter({ hasText: 'Looking only' }).click();
+  await expect(ben.board).toBeVisible();
   await expect(ben.page.getByText('Looking only')).toBeVisible();
   await expect(ben.page.getByText('Greenhouse')).toBeVisible();
 });

@@ -33,7 +33,8 @@ sender proved to be an editor. `CHANGES_BOARD` in `protocol.ts` says so for ever
 | Confirming a picture of a shared screen | A new link |
 | Asking for files, earlier versions included | |
 
-Sharing a screen puts an item on the board, and comments are in the document, so viewers can do neither. The document of a viewer refuses changes in
+Sharing a screen puts an item on the board, comments are in the document, and linked files add versions to it, so
+viewers can do none of these. The document of a viewer refuses changes in
 one place (`LookOnlyDoc`), beneath everything in the interface.
 
 **Replacing the link moves the board to a new secret.** The editor who does it names everyone who stays, and
