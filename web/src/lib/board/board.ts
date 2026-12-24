@@ -3,6 +3,17 @@ import * as Y from 'yjs';
 import { rowLayout, type Point } from '../canvas/geometry';
 import { gridFrom, tableFromText, tableOf, toMarkdownTable, type Cells } from '../sheet/grid';
 import { finite, oneOf } from '../decode';
+import {
+  currentOnly,
+  decodeVersions,
+  isSameFile,
+  keepCurrent,
+  putVersion,
+  remark,
+  repair,
+  storedVersions,
+  type FileFields,
+} from '../versions/versions';
 import { BACKDROPS, type Backdrop } from './backdrop';
 import { holderOf, resolveLine, type LineBox } from './diagram';
 import {
@@ -61,6 +72,8 @@ export class Board {
   readonly undo: Y.UndoManager;
   /** Told which items are about to be deleted, while they can still be found. */
   leaving: ((ids: ReadonlySet<string>) => void) | null = null;
+  /** Noted with the files and versions that are added here. */
+  author = '';
   #items: Y.Map<Y.Map<unknown>>;
   #meta: Y.Map<unknown>;
 
@@ -72,6 +85,11 @@ export class Board {
       trackedOrigins: new Set([LOCAL]),
       captureTimeout: 500,
     });
+    this.undo.on('stack-item-popped', () =>
+      this.#transient(() => {
+        for (const entry of this.#items.values()) if (entry instanceof Y.Map) repair(entry);
+      }),
+    );
   }
 
   // Reading
@@ -82,7 +100,9 @@ export class Board {
 
   get(id: string): Item | null {
     const entry = this.#items.get(id);
-    return entry instanceof Y.Map ? decodeItem(id, entry) : null;
+    if (!(entry instanceof Y.Map)) return null;
+    const item = decodeItem(id, entry);
+    return item && isFileLike(item) ? { ...item, versions: decodeVersions(item, entry) } : item;
   }
 
   /** The item as everyone sees it: lines reach their ends, galleries know their members. */
@@ -409,6 +429,40 @@ export class Board {
     this.#transient(() => this.#patch(id, { h }));
   }
 
+  // Versions
+
+  /**
+   * Puts a file in the place of an item's current one, which is kept as an
+   * earlier version. Returns whether there was anything to change.
+   */
+  addVersion(id: string, file: FileFields, again: string | null = null): boolean {
+    const item = this.get(id);
+    const entry = this.#items.get(id);
+    if (!item || !isFileLike(item) || !entry || isSameFile(item, file)) return false;
+    // Not undone together with the new version: by then, someone else's may follow it.
+    this.#transient(() => keepCurrent(entry, item));
+    this.checkpoint();
+    this.#edit(() => putVersion(entry, item, file, this.author, again));
+    this.checkpoint();
+    return true;
+  }
+
+  /** Makes an earlier version the newest one again. Those after it stay. */
+  bringBack(id: string, version: string): boolean {
+    const item = this.get(id);
+    const earlier = item && isFileLike(item) && item.versions.find((one) => one.id === version);
+    return earlier ? this.addVersion(id, earlier, earlier.id) : false;
+  }
+
+  remarkOn(id: string, version: string, words: string): void {
+    const item = this.get(id);
+    const entry = this.#items.get(id);
+    if (!item || !isFileLike(item) || !entry) return;
+    this.checkpoint();
+    this.#edit(() => remark(entry, item, version, words));
+    this.checkpoint();
+  }
+
   // Spreadsheets
 
   /** Switches a note between text and spreadsheet, carrying its content over. */
@@ -497,7 +551,17 @@ export class Board {
 
   #insert(id: string, fields: Record<string, unknown>): void {
     const entry = new Y.Map<unknown>();
-    for (const [key, value] of Object.entries(fields)) entry.set(key, shared(key, value));
+    const { versions, ...rest } = fields;
+    for (const [key, value] of Object.entries(rest)) entry.set(key, shared(key, value));
+    if ('asset' in fields) {
+      const file = fields as unknown as FileFields;
+      const known = (versions as FileLike['versions'] | undefined) ?? [];
+      for (const [key, value] of storedVersions(
+        known.length > 0 ? known : [currentOnly(file, this.author, Date.now())],
+      )) {
+        entry.set(key, value);
+      }
+    }
     // Made up front: two people adding a label at once would lose one of them.
     if (fields.type === 'shape' && !('text' in fields)) entry.set('text', new Y.Text());
     if (fields.type === 'note' && !('cells' in fields)) entry.set('cells', new Y.Map());

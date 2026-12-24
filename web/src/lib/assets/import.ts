@@ -4,9 +4,11 @@ import {
   IMAGE_TYPES,
   STOPPED,
   VIDEO_TYPES,
+  type FileLikeType,
   type ModelFormat,
   type NewItem,
 } from '../board/items';
+import type { FileFields } from '../versions/versions';
 import { gridFrom, MAX_CELL_TEXT, MAX_COLUMNS, MAX_ROWS, parseCsv } from '../sheet/grid';
 
 const TEXT_LIMIT = 200_000;
@@ -110,6 +112,45 @@ export async function itemFromFile(
     default:
       return { ...base, type: 'file' };
   }
+}
+
+const KIND_NAMES: Record<FileLikeType, string> = {
+  image: 'a picture',
+  audio: 'an audio file',
+  video: 'a video',
+  model: 'a 3D model',
+  file: 'another kind of file',
+};
+
+/** What kind of item shows a file, when it is kept as a file. */
+export function fileKind(name: string, reportedType: string): FileLikeType {
+  const { type } = classify(name, reportedType);
+  return type === 'text' || type === 'table' ? 'file' : type;
+}
+
+/** Prepares a file to take the place of `current`. Rejects one of another kind. */
+export async function versionFromFile(
+  file: File,
+  current: { name: string; type: FileLikeType },
+  store: (file: Blob) => Promise<string>,
+): Promise<FileFields> {
+  const kind = classify(file.name, file.type);
+  const type = fileKind(file.name, file.type);
+  if (type !== current.type) {
+    const wanted = current.type === 'file' ? 'a file of the same kind' : KIND_NAMES[current.type];
+    throw new Error(
+      `${file.name} is ${KIND_NAMES[type]}. A new version of ${current.name} has to be ${wanted}.`,
+    );
+  }
+  await measure(file, kind);
+  const asset = await store(file);
+  return {
+    asset,
+    name: file.name.slice(-300),
+    bytes: file.size,
+    ...('mime' in kind && { mime: kind.mime }),
+    ...('format' in kind && { format: kind.format }),
+  };
 }
 
 function readTable(name: string, text: string): string[][] | null {

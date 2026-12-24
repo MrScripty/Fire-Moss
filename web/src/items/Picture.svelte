@@ -8,12 +8,14 @@
   const { assets, comments } = getWorkspace();
   let aspect = $state(0);
   $effect(() => (aspect ? comments.describe(item.id, { aspect }) : undefined));
+  /** A later version can have another shape, but keeps the place of the first. */
+  const fitted = $derived(!whole && item.versions.length > 1);
 </script>
 
 <AssetGate asset={item.asset} bytes={item.bytes} name={item.name}>
   {#snippet children()}
     <img
-      class={{ whole }}
+      class={{ whole, fitted }}
       src={assets.url(item.asset, item.mime)}
       alt={item.name}
       draggable="false"
@@ -31,6 +33,10 @@
     width: 100%;
     height: 100%;
     border-radius: 8px;
+  }
+
+  .fitted {
+    object-fit: contain;
   }
 
   .whole {

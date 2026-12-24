@@ -3,6 +3,7 @@
   import type { FileLike, GalleryItem } from '../lib/board/items';
   import { getWorkspace } from '../lib/context';
   import { ownScroll } from '../lib/scroll';
+  import VersionTab from '../components/versions/VersionTab.svelte';
   import Clip from './Clip.svelte';
   import FileCard from './FileCard.svelte';
   import Model from './Model.svelte';
@@ -98,18 +99,19 @@
         >
           <div class="entry">
             {#if member.type === 'audio'}
-              <Clip item={member} />
+              {#key member.asset}<Clip item={member} />{/key}
             {:else if member.type === 'file'}
               <FileCard item={member} />
             {/if}
           </div>
+          <VersionTab item={member} inline />
           {@render takeOutButton(member)}
         </li>
       {/each}
     </ul>
   {:else if current}
     <div class="shown" data-member={current.id} style:height="{place.h}px">
-      {#key current.id}
+      {#key current.id + (current.type === 'video' ? current.asset : '')}
         {#if current.type === 'image'}
           <Picture item={current} whole />
         {:else if current.type === 'video'}
@@ -154,6 +156,7 @@
         {index + 1} of {item.members.length}, {current.name}
       </span>
       {#if current.type !== 'video'}<SaveButton item={current} />{/if}
+      <VersionTab item={current} inline />
       {@render takeOutButton(current)}
     </div>
   {/if}

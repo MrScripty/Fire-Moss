@@ -3,6 +3,7 @@
   import { holderOf } from '../lib/board/diagram';
   import {
     isBox,
+    isFileLike,
     isLine,
     type Item,
     type NoteItem,
@@ -28,6 +29,7 @@
     [...selection].map((id) => items.get(id)).filter((item): item is Item => item !== undefined),
   );
   const only = $derived(chosen.length === 1 ? chosen[0] : undefined);
+  const file = $derived(only && isFileLike(only) ? only : null);
   const note = $derived(only?.type === 'note' ? only : null);
   const lines = $derived(chosen.filter(isLine));
   const allLines = $derived(lines.length > 0 && lines.length === chosen.length);
@@ -101,6 +103,14 @@
       ...{ x: from.x, y: from.y, w: 1, h: 1, flipX: false, flipY: false },
     });
     workspace.select([id]);
+  }
+
+  let picker: HTMLInputElement | undefined = $state();
+
+  function addVersion() {
+    const [version] = picker?.files ?? [];
+    if (picker) picker.value = '';
+    if (version && file) void workspace.tryVersion(file.id, version);
   }
 
   function separate() {
@@ -255,6 +265,27 @@
     {/if}
     {#if only?.type === 'gallery'}
       <button class="wide" onclick={separate}><Icon name="separate" /> Separate all</button>
+    {/if}
+    {#if file}
+      <button
+        class="wide"
+        title="Put another file in its place, and keep this one as an earlier version"
+        onclick={() => picker?.click()}
+      >
+        <Icon name="versions" /> New version
+      </button>
+      <input
+        bind:this={picker}
+        type="file"
+        hidden
+        aria-label="File for a new version of {file.name}"
+        onchange={addVersion}
+      />
+      {#if file.versions.length > 1}
+        <button class="wide" onclick={() => (workspace.versionsOf = file.id)}>
+          {file.versions.length} versions
+        </button>
+      {/if}
     {/if}
     {#if chosen.some(canSave)}
       <button class="wide" onclick={() => void workspace.save(chosen)}>

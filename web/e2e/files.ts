@@ -84,3 +84,28 @@ f 6 2 4 8
 f 7 8 4 3
 f 1 2 6 5
 `;
+
+/** A stereo recording of one tone, `level` being its height from 0 to 1. */
+export function wav(level: number, seconds = 3): Buffer {
+  const rate = 48_000;
+  const samples = Buffer.alloc(rate * seconds * 4);
+  for (let i = 0; i < rate * seconds; i += 1) {
+    const value = Math.round(level * 32_767 * Math.sin((2 * Math.PI * 1000 * i) / rate));
+    samples.writeInt16LE(value, i * 4);
+    samples.writeInt16LE(value, i * 4 + 2);
+  }
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + samples.length, 4);
+  header.write('WAVEfmt ', 8);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(2, 22);
+  header.writeUInt32LE(rate, 24);
+  header.writeUInt32LE(rate * 4, 28);
+  header.writeUInt16LE(4, 32);
+  header.writeUInt16LE(16, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(samples.length, 40);
+  return Buffer.concat([header, samples]);
+}

@@ -34,6 +34,11 @@
     }
   }
 
+  function showVersions(id: string) {
+    dialog.close();
+    workspace.versionsOf = id;
+  }
+
   function find(id: string) {
     dialog.close();
     workspace.find(id);
@@ -62,6 +67,11 @@
                 ? ', not here yet'
                 : ''}
             </span>
+            {#if file.versions.length > 1}
+              <button class="versions" onclick={() => showVersions(file.id)}>
+                {file.versions.length} versions<span class="visually-hidden"> of {file.name}</span>
+              </button>
+            {/if}
           </div>
           <button
             class="icon-button"
@@ -135,6 +145,20 @@
   .size {
     font-size: 13px;
     color: var(--text-soft);
+  }
+
+  .versions {
+    justify-self: start;
+    border: 0;
+    padding: 0;
+    background: none;
+    font-size: 13px;
+    font-weight: 550;
+    color: var(--accent);
+  }
+
+  .versions:hover {
+    text-decoration: underline;
   }
 
   .problem {

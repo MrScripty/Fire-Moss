@@ -11,13 +11,21 @@
 
   /** A thread, or without one a comment that is about to become one. */
   const { thread, at, from }: { thread: Thread | null; at: Point; from?: number } = $props();
-  const { comments, people } = getWorkspace();
+  const workspace = getWorkspace();
+  const { comments, people } = workspace;
 
   const key = $derived(thread?.id ?? NEW);
   const subject = $derived(thread ?? comments.draft);
   const item = $derived(subject ? (comments.target(subject.anchor)?.item ?? null) : null);
   const title = $derived(subject ? placeName(subject.anchor, item, subject.about) : '');
   const warning = $derived(thread && caveat(thread, item));
+  /** The version it was made on, when another one is on the board now. */
+  const earlier = $derived.by(() => {
+    if (!thread || !item || !('versions' in item) || !('asset' in thread.anchor)) return null;
+    const { asset } = thread.anchor;
+    const at = asset === item.asset ? -1 : item.versions.findLastIndex((v) => v.asset === asset);
+    return at < 0 ? null : { item: item.id, id: item.versions[at]!.id, number: at + 1 };
+  });
   const alone = $derived(thread && item ? comments.alone : null);
   const covered = $derived(thread && comments.covers(thread, comments.locate(thread)));
   const isClip = $derived(item?.type === 'audio' || item?.type === 'video');
@@ -74,6 +82,14 @@
   {#if thread}
     {#if thread.resolved}<p class="aside">Resolved by {thread.resolved.name}</p>{/if}
     {#if warning}<p class="aside" role="note">{warning}</p>{/if}
+    {#if earlier}
+      <button
+        class="button earlier"
+        onclick={() => workspace.lookAtVersion(earlier.item, earlier.id)}
+      >
+        <Icon name="versions" size={16} /> Look at version {earlier.number}
+      </button>
+    {/if}
     {#if covered}<p class="aside" role="note">Another item lies over this place.</p>{/if}
 
     {#if alone || (comments.canWrite && people.others.size > 0)}
@@ -155,6 +171,12 @@
     margin: 0 0 8px;
     font-size: 13.5px;
     color: var(--text-soft);
+  }
+
+  .earlier {
+    height: 30px;
+    margin-bottom: 10px;
+    font-size: 13.5px;
   }
 
   .view {
