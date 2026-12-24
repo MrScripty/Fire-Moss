@@ -43,6 +43,9 @@ const EVENT_QUEUE: usize = 4096;
 const COMMAND_QUEUE: usize = 4096;
 /// Give up on an asset when no bytes arrive for this long.
 const ASSET_STALL: Duration = Duration::from_secs(30);
+/// Join without a relay when none answers for this long.
+#[cfg(not(target_family = "wasm"))]
+const HOME_RELAY_TIMEOUT: Duration = Duration::from_secs(10);
 /// Give up on asking one member how large an asset is.
 const SIZE_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -174,6 +177,8 @@ impl Node {
             RelayChoice::Custom(url) => RelayMode::custom([url]),
             RelayChoice::Disabled => RelayMode::Disabled,
         };
+        #[cfg(not(target_family = "wasm"))]
+        let relayed = !matches!(relay_mode, RelayMode::Disabled);
         let mut builder = match &config.lookup_service {
             Some(url) => Endpoint::builder(presets::Minimal)
                 .address_lookup(iroh::address_lookup::PkarrPublisher::builder(url.clone()))
@@ -188,6 +193,14 @@ impl Node {
             .bind()
             .await
             .map_err(|err| SpawnError(format!("{err:#}")))?;
+        // Members remember the address we give them when we meet, and put it in
+        // their invites. Outside a browser there is one from the start, but
+        // without the relay, through which alone browsers can reach us.
+        #[cfg(not(target_family = "wasm"))]
+        if relayed {
+            // Without a network, joining goes on and is retried by the mesh.
+            let _ = timeout(HOME_RELAY_TIMEOUT, endpoint.online()).await;
+        }
 
         let session = rand::random();
         let (commands, command_rx) = mpsc::channel(COMMAND_QUEUE);
@@ -291,12 +304,21 @@ impl Node {
     pub fn invite(&self, role: Role) -> Option<Invite> {
         let key = self.membership.borrow().key.lowered(role)?;
         let peers = self.addrs.borrow().clone();
+        let local = self.addr();
+        let relayed = local.relay_urls().next().is_some();
         let addrs: Vec<EndpointAddr> = match self.role() {
-            Role::Editor => [self.addr()].into_iter().chain(peers).collect(),
+            Role::Editor => [local].into_iter().chain(peers).collect(),
             // A newcomer gets nothing from us, so others come first.
-            Role::Viewer => peers.into_iter().chain([self.addr()]).collect(),
+            Role::Viewer => peers.into_iter().chain([local]).collect(),
         };
-        Some(Invite::new(key, addrs.into_iter().map(without_ip_addresses)))
+        let addrs = addrs.into_iter().map(|addr| {
+            if relayed {
+                without_ip_addresses(addr)
+            } else {
+                addr
+            }
+        });
+        Some(Invite::new(key, addrs))
     }
 
     /// Everyone who proved membership under the current link, or was named when
@@ -480,12 +502,10 @@ impl Node {
     }
 }
 
-/// Links are passed around, and need not tell where someone lives. A relay is
-/// enough to be reached through; without one the addresses have to stay.
+/// Links are passed around, and need not tell where someone lives. Where relays
+/// are used they are enough to be reached through, or the lookup service is.
 fn without_ip_addresses(mut addr: EndpointAddr) -> EndpointAddr {
-    if addr.relay_urls().next().is_some() {
-        addr.addrs.retain(|addr| addr.is_relay());
-    }
+    addr.addrs.retain(|addr| addr.is_relay());
     addr
 }
 
@@ -532,10 +552,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn invites_do_not_tell_ip_addresses_unless_they_have_to() {
+    fn invites_do_not_tell_ip_addresses() {
         let id = SecretKey::generate().public();
         let direct = EndpointAddr::new(id).with_ip_addr(([192, 0, 2, 1], 4433).into());
-        assert_eq!(without_ip_addresses(direct.clone()), direct);
+        assert_eq!(without_ip_addresses(direct.clone()), EndpointAddr::new(id));
         let relay: RelayUrl = "https://relay.example/".parse().expect("valid url");
         assert_eq!(
             without_ip_addresses(direct.with_relay_url(relay.clone())),
