@@ -23,19 +23,29 @@ On a board you can:
 - generate text, pictures and speech with [Pumas Library](#generating-with-pumas-library) on your own computer
 - see everyone's cursor and selection, and follow someone around
 - present a board area by area in full screen, with everyone who follows seeing the same
+- invite people who can edit, or who can only look, and remove someone again
 
 The app is served at <https://mrscripty.github.io/Fire-Moss/>.
 
 ## Using it
 
-Start a board, choose **Invite** and send the link. Whoever has the link can edit the board, so treat
-it like a key. There is no way to withdraw a link; to shut someone out, save a copy and open it as a
-new board.
+Start a board, choose **Invite** and send the link. There are two kinds. With **Can edit**, whoever has the
+link can change the board, invite others and remove people, so treat it like a key. With **Can only look**,
+they see everything live, can save files and join the voice chat, and cannot change anything, whatever program
+they use.
+
+To shut someone out, choose **Invite → Remove** next to their name, or **Replace the link** if it reached
+people you do not know. All old links stop working. Everyone else who is here gets the new one by itself and
+carries on. People who are away get it when they come back if you tick them; otherwise they have to ask.
+
+- Whoever was removed keeps what they already have. They get nothing new.
+- A board has no owner: anyone who can edit can remove anyone, including you.
+- [How this works, and where it ends](docs/decisions/0004-who-can-do-what.md).
 
 A board is saved in your browser and is still there when you come back, even if nobody else is
 around. Changes made apart are merged when people meet again. Two things follow from having no server:
 
-- A new person receives the board from someone who has it open. If nobody does, they wait.
+- A new person receives the board from someone who can edit and has it open. If nobody does, they wait.
 - Clearing your browser's data deletes your copy. **Board settings → Save a copy** writes a
   `.firemoss` file that can be opened as a new board.
 
@@ -159,7 +169,7 @@ Opening the app with `?relay=http://localhost:3340/` uses only that relay and no
 
 | Path | |
 | --- | --- |
-| `crates/net` | Rooms, membership, the peer mesh and file transfer, on iroh. Compiled to WebAssembly |
+| `crates/net` | Rooms, roles, replacing links, the peer mesh and file transfer, on iroh. Compiled to WebAssembly |
 | `crates/xtask` | Build and test tooling |
 | `web/src/lib` | Board document, sync, presence, voice, storage. No interface code |
 | `web/src/items` | How each kind of item looks and behaves |
@@ -170,6 +180,7 @@ Why it is built this way is recorded in `docs/decisions`:
 [peer to peer in the browser](docs/decisions/0001-peer-to-peer-in-the-browser.md),
 [content on the board](docs/decisions/0002-content-on-the-board.md),
 [reaching Pumas Library](docs/decisions/0003-reaching-pumas-library.md),
+[who can do what](docs/decisions/0004-who-can-do-what.md),
 [comments](docs/decisions/0006-comments.md),
 [versions of files](docs/decisions/0007-versions-of-files.md) and
 [finding your way on a large board](docs/decisions/0009-finding-your-way.md).

@@ -86,6 +86,44 @@ test('someone who may only look sees everything live and can change nothing', as
   await expect(walt.page.getByText('Greenhouse')).toBeVisible();
 });
 
+test('someone who may only look can read comments and not write any', async ({ person }) => {
+  const [ana, vera] = [await person('Ana'), await person('Vera')];
+  await ana.startBoard();
+  await ana.addFiles('e2e/fixtures/voice.wav');
+  await ana.page.getByRole('button', { name: 'Comment (Ctrl+Alt+M)' }).click();
+  await ana.page.getByRole('textbox', { name: 'Comment', exact: true }).fill('Louder here');
+  await ana.page.keyboard.press('Enter');
+  await vera.join(await ana.inviteLink('Can only look'));
+  await vera.page.getByRole('button', { name: 'Comments, 1 unread' }).click();
+  await vera.page
+    .getByRole('complementary', { name: 'Comments' })
+    .getByRole('button', { name: 'Louder here' })
+    .click();
+  const bubble = vera.page.getByRole('dialog', { name: /comment/i });
+  await expect(bubble.getByText('Louder here')).toBeVisible();
+  await expect(bubble.getByRole('textbox')).toHaveCount(0);
+  await expect(bubble.getByRole('button', { name: 'Resolve' })).toHaveCount(0);
+  await expect(bubble.getByRole('button', { name: 'Show everyone' })).toHaveCount(0);
+  await bubble.getByRole('button', { name: 'Close' }).click();
+  await vera.page.keyboard.press('c');
+  await vera.page.keyboard.press('Control+Alt+m');
+  await vera.page.mouse.click(300, 600);
+  await expect(bubble).toHaveCount(0);
+
+  // What was read stays read when the link is replaced.
+  await expect(vera.page.getByRole('button', { name: 'Comments', exact: true })).toBeVisible();
+  await ana.page.getByRole('button', { name: 'Invite' }).click();
+  await ana.page.getByRole('button', { name: 'Replace the link' }).click();
+  await ana.page
+    .getByRole('dialog', { name: 'Replace the link?' })
+    .getByRole('button', { name: 'Replace the link' })
+    .click();
+  await expect(vera.page.getByText('Ana replaced the link to this board')).toBeVisible();
+  await vera.page.reload();
+  await expect(vera.page.getByText('voice.wav')).toBeVisible();
+  await expect(vera.page.getByRole('button', { name: 'Comments', exact: true })).toBeVisible();
+});
+
 test('says "looking only" on a phone without running off the screen', async ({ person }) => {
   const [ana, vera] = [await person('Ana'), await person('Vera')];
   await ana.startBoard();
