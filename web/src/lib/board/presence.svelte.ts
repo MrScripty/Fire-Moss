@@ -228,7 +228,12 @@ export class People {
     const canEdit = this.#channel.isEditor(peer);
     // Sharing a screen puts it on the board, so only editors can.
     const screen = canEdit ? presence.screen : null;
-    this.others.set(peer, { ...presence, screen, canEdit });
+    // Presenting changes nothing, but asking everyone to come along is for editors.
+    const presenting = presence.presenting && {
+      ...presence.presenting,
+      inviting: canEdit && presence.presenting.inviting,
+    };
+    this.others.set(peer, { ...presence, screen, presenting, canEdit });
   }
 
   #forget(peer: string): void {

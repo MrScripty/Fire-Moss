@@ -182,6 +182,42 @@ test('someone who may only look can compare versions and not add any', async ({ 
   await expect(dialog.getByLabel('File for a new version')).toHaveCount(0);
 });
 
+test('someone who may only look can present, but not call everyone along or reorder', async ({
+  person,
+}) => {
+  const [ana, vera] = [await person('Ana'), await person('Vera')];
+  await ana.startBoard();
+  for (const [x, title] of [
+    [200, 'Seeds'],
+    [560, 'Tools'],
+  ] as const) {
+    await ana.page.keyboard.press('f');
+    await ana.drag([x, 250], [x + 300, 450]);
+    await ana.page.keyboard.type(title);
+    await ana.page.keyboard.press('Enter');
+    await ana.page.keyboard.press('Escape');
+  }
+  await vera.join(await ana.inviteLink('Can only look'));
+  await expect(vera.page.locator('.tab', { hasText: 'Tools' })).toBeVisible();
+  await vera.page.getByRole('button', { name: 'Present this board' }).click();
+  const dialog = vera.page.getByRole('dialog', { name: 'Present' });
+  await expect(dialog.getByRole('listitem')).toHaveCount(2);
+  await expect(dialog.getByRole('button', { name: /^Move / })).toHaveCount(0);
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+  await expect(dialog.locator('[draggable=true]')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Start', exact: true }).click();
+  const controls = vera.page.getByRole('toolbar', { name: 'Presenting' });
+  await expect(controls.getByText('1 of 2')).toBeVisible();
+  await expect(controls.getByRole('button', { name: 'Invite people here to follow' })).toHaveCount(
+    0,
+  );
+  await expect(ana.page.getByText('Vera is presenting')).toHaveCount(0);
+
+  // Whoever wants to come along still can.
+  await ana.follow(vera).click();
+  await expect(controls.getByText('Ana is following')).toBeAttached();
+});
+
 test('says "looking only" on a phone without running off the screen', async ({ person }) => {
   const [ana, vera] = [await person('Ana'), await person('Vera')];
   await ana.startBoard();

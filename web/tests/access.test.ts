@@ -159,7 +159,7 @@ describe('someone who may only look', () => {
     expect(board.get(pdf)).toMatchObject({ name: 'd.pdf' });
   });
 
-  it('is shown as such, and cannot seem to share a screen', () => {
+  it('is shown as such, and cannot seem to share a screen or call everyone along', () => {
     const network = new Network();
     const person = (id: string, canEdit: boolean) =>
       new People(new Y.Doc(), network.join(id, canEdit), {
@@ -171,14 +171,22 @@ describe('someone who may only look', () => {
         cell: null,
         screen: 'item',
         voice: null,
+        presenting: { area: 'area', closeUp: null, inviting: true, laser: false },
+        following: null,
       });
     const ana = person('ana', true);
     person('ben', true);
     person('vera', false);
     network.connect('ana', 'ben');
     network.connect('ana', 'vera');
-    expect(ana.others.get('ben')).toMatchObject({ canEdit: true, screen: 'item' });
-    expect(ana.others.get('vera')).toMatchObject({ canEdit: false, screen: null });
+    expect(ana.others.get('ben')).toMatchObject({
+      ...{ canEdit: true, screen: 'item' },
+      presenting: { inviting: true },
+    });
+    expect(ana.others.get('vera')).toMatchObject({
+      ...{ canEdit: false, screen: null },
+      presenting: { area: 'area', inviting: false },
+    });
   });
 });
 

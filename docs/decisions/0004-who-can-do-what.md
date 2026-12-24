@@ -27,6 +27,7 @@ sender proved to be an editor. `CHANGES_BOARD` in `protocol.ts` says so for ever
 | --- | --- |
 | Comparing the state of the document | Changes to the document |
 | Reading comments, with read marks of one's own | Writing comments, and calling everyone to one |
+| Presenting, and following someone | Inviting everyone to follow |
 | Presence: name, cursor, selection | Strokes while they are drawn |
 | Voice, and setting up direct connections | Pictures of a shared screen |
 | Confirming a picture of a shared screen | A new link |
