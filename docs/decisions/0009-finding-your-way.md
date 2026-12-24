@@ -49,4 +49,6 @@ that a version does not know are ignored, so later ones can be added without bre
 - Whatever is in the way when an area is put down, or drawn around something, belongs to it from then on.
 - A page from before this change shows no areas. It says that a link to one is damaged, until it is
   loaded again.
+- A comment on the empty inside of an area is about that place on the board, and stays there when the area
+  moves. A comment on its title or edge goes along.
 - A link to an area is also an invite.

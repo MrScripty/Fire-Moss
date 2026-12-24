@@ -165,3 +165,44 @@ test('a link leads to an area', async ({ person }) => {
     timeout: 30_000,
   });
 });
+
+test('comments are about an area, or about the board seen through it', async ({ person }) => {
+  const [ana, ben] = await together(person);
+  await drawArea(ana, 'Moodboard', [300, 250], [700, 550]);
+  const say = async (text: string) => {
+    await ana.page.getByRole('textbox', { name: 'Comment', exact: true }).fill(text);
+    await ana.page.keyboard.press('Enter');
+    await expect(ana.page.getByRole('dialog', { name: /comment/i })).toBeHidden();
+  };
+  const pins = ({ page }: Person) =>
+    page.getByRole('group', { name: 'Comments on the board' }).getByRole('button');
+  /** Where the pins point, from left to right. */
+  const tips = async (someone: Person) => {
+    const boxes = await Promise.all((await pins(someone).all()).map((pin) => pin.boundingBox()));
+    return boxes
+      .map((box) => [Math.round(box!.x), Math.round(box!.y + box!.height)])
+      .sort(([a], [b]) => a! - b!);
+  };
+
+  // The empty inside leaves a comment to the board.
+  await ana.page.keyboard.press('c');
+  await ana.page.mouse.click(500, 400);
+  await say('Something is missing here');
+  await tab(ana, 'Moodboard').click();
+  await ana.page.keyboard.press('Control+Alt+m');
+  await say('Is this one finished?');
+  await expect(pins(ben)).toHaveCount(2);
+  const [onBoard, onArea] = await tips(ana);
+  expect(onArea).toEqual([expect.closeTo(700, -1), expect.closeTo(250, -1)]);
+
+  // Only the one about the area goes along with it.
+  await ana.drag([330, 236], [380, 286]);
+  const after = [onBoard, onArea!.map((value) => expect.closeTo(value + 50, -1))];
+  await expect.poll(() => tips(ana)).toEqual(after);
+  await expect.poll(() => tips(ben)).toEqual(after);
+
+  await ana.page.keyboard.press('Delete');
+  await expect(area(ana, 'Moodboard')).toHaveCount(0);
+  await expect(ana.page.getByText('The comment about it stays on the board')).toBeVisible();
+  await expect(pins(ben)).toHaveCount(2);
+});

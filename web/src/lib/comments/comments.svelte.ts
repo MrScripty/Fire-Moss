@@ -495,7 +495,11 @@ export class Comments {
     const target = this.#targetOf(id);
     if (!target) return;
     const box = item.type === 'note' ? item : contentBox(target);
-    const middle = { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+    // In the middle of an area it would seem to be about whatever lies there.
+    const middle =
+      item.type === 'area'
+        ? { x: box.x + box.w, y: box.y }
+        : { x: box.x + box.w / 2, y: box.y + box.h / 2 };
     const cell = active === item.id ? people.awareness.getLocalState()?.cell : null;
     this.#start(id, middle, { ...middle, w: 0, h: 0 }, cell ?? undefined);
   }
