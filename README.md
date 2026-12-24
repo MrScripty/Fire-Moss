@@ -12,6 +12,7 @@ On a board you can:
 - drop in pictures, audio (MP3 and others), video, 3D models (`.glb`, `.stl`, `.obj`) and any other file
 - drag files of one kind onto each other to collect them in a gallery
 - save any file, or all of them at once, to your computer
+- comment on an area of a picture, a moment in a clip, a spot on a 3D model or a cell, and talk it over
 - play audio and video in step, and turn a 3D model for everyone
 - share your screen, and talk in the built-in voice chat
 - work in a light or a dark theme, on a plain, patterned or slowly moving background
@@ -55,6 +56,11 @@ key.
   `MAX`, `COUNT`, `COUNTA`, `MEDIAN`, `STDEV`, `PRODUCT`), conditions (`IF`, `IFERROR`, `AND`, `OR`,
   `NOT`, `SUMIF`, `COUNTIF`), rounding and maths (`ROUND`, `ROUNDUP`, `ROUNDDOWN`, `INT`, `ABS`, `SQRT`,
   `POWER`, `MOD`, `PI`) and text (`CONCAT`, `LEN`, `UPPER`, `LOWER`, `TRIM`).
+- **Comments:** press C, then click a place or drag over an area. On the line of a clip you comment on that
+  moment. Ctrl+Alt+M comments on what is selected, or on the cell you are in. Going to a comment only changes
+  what you see yourself: the clip and the model stay as they are for others, until you choose
+  **Show everyone**. Comments stay when their item is deleted, and undo does not touch them. Names are what
+  people typed, so a comment does not prove who wrote it.
 - **Shared sound:** the sound of a whole computer includes the voices of the people talking on the board.
   Chrome and Edge from version 141 leave those out. Where a browser cannot, the shared sound pauses while
   someone else in the voice chat is unmuted. The sound of a single browser tab never has this problem.
@@ -136,8 +142,9 @@ Opening the app with `?relay=http://localhost:3340/` uses only that relay and no
 
 Why it is built this way is recorded in `docs/decisions`:
 [peer to peer in the browser](docs/decisions/0001-peer-to-peer-in-the-browser.md),
-[content on the board](docs/decisions/0002-content-on-the-board.md) and
-[reaching Pumas Library](docs/decisions/0003-reaching-pumas-library.md).
+[content on the board](docs/decisions/0002-content-on-the-board.md),
+[reaching Pumas Library](docs/decisions/0003-reaching-pumas-library.md) and
+[comments](docs/decisions/0006-comments.md).
 
 ### Publishing
 
