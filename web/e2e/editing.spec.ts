@@ -30,6 +30,21 @@ test('two people write in the same note at the same time', async ({ person }) =>
   await expect(ben.page.getByRole('group', { name: `Note: ${text}` })).toBeVisible();
 });
 
+test('undo while writing puts the text cursor back as well', async ({ person }) => {
+  const [ana, ben] = await together(person);
+  await ana.page.mouse.dblclick(500, 350);
+  await ana.page.keyboard.type('one three');
+  // Changes soon after each other are undone together.
+  await ana.page.waitForTimeout(700);
+  for (let i = 0; i < 5; i += 1) await ana.page.keyboard.press('ArrowLeft');
+  await ana.page.keyboard.type('and ');
+  await expect(ben.page.getByRole('group', { name: 'Note: one and three' })).toBeVisible();
+  await ana.page.keyboard.press('Control+z');
+  await expect(ben.page.getByRole('group', { name: 'Note: one three' })).toBeVisible();
+  await ana.page.keyboard.type('two ');
+  await expect(ben.page.getByRole('group', { name: 'Note: one two three' })).toBeVisible();
+});
+
 test('drawing appears for others while it is being drawn', async ({ person }) => {
   const [ana, ben] = await together(person);
   await ana.page.keyboard.press('p');

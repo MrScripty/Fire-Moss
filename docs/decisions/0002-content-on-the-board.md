@@ -20,6 +20,15 @@ never collide. Two people changing the same cell keep the last value. Rows and c
 or removed at the end: inserting one would have to rewrite the references in other people's formulas
 while they type.
 
+**Undo leaves nothing incomplete.** When two people change the same field at the same moment, Yjs keeps one
+value. If its author then undoes the change, Yjs removes that value and restores no other, which would leave,
+for example, a note without a position. So every undo step also notes what was there before it, and undo and
+redo write back what they would otherwise lose (`board/undo.ts`). This happens within the same change, so that
+nobody sees an incomplete item, and only for what the undo itself removed, so that nothing returns that someone
+deleted. The value that returns is the one from before the step, not the other person's: Yjs no longer has that.
+Yjs can overwrite the other person's change instead (`ignoreRemoteMapChanges`), but then undo would also revert
+what others changed later.
+
 **The formula engine is our own**, about 500 lines without dependencies. HyperFormula, the obvious
 library, is licensed under the GPL and far larger than what notes need. Formulas are parsed and
 interpreted, never evaluated as code.
