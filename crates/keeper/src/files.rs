@@ -173,7 +173,7 @@ impl Copier {
                         Err(Failed::Store(why)) => error = Some(why),
                         Err(Failed::Unavailable) => {
                             // Members have it saved, but only offer what they loaded.
-                            let _ = self.room.send(None, &Message::want_file(hash));
+                            let _ = self.room.send(None, &Message::asset_wanted(hash));
                         }
                     }
                     self.publish(&have, &wanted, left, &too_large);

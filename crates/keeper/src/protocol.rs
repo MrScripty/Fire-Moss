@@ -50,8 +50,8 @@ impl Message {
     }
 
     /// Asks members to offer a file that they may have saved but not loaded.
-    pub fn want_file(hash: Hash) -> Self {
-        let text = json!({ "t": "want-file", "asset": hash.to_hex() }).to_string();
+    pub fn asset_wanted(hash: Hash) -> Self {
+        let text = json!({ "t": "asset-wanted", "hash": hash.to_hex() }).to_string();
         Self::Control(text.into())
     }
 }

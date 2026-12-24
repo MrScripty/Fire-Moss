@@ -21,7 +21,7 @@ people, and gives up its attempt at a direct connection. Pages from before this 
 
 **It fetches what the document refers to**, which is every `asset` field anywhere in it. New kinds of items
 and saved versions work without a change here as long as they use that name. Browsers only serve files
-that they have loaded, so the keeper can ask for one with a `want-file` message.
+that they have loaded, so the keeper can ask for one with an `asset-wanted` message.
 
 **Nothing is deleted without being asked.** The document is a journal of checked records, written within a
 second, and replaced as a whole when it grows. Files are stored by their hash, and only named once they are
@@ -29,6 +29,10 @@ complete and on the disk. Damaged parts are set aside and come back from the nex
 since undo or an older version may need them. At the limit the keeper takes no more files and says so.
 
 **The key of each board's member is kept**, so that links that name the keeper work after a restart.
+
+It waits for its relay before it meets anyone. Members pass on the address they were given, and browsers can
+use only the relay in it. Invites no longer contain IP addresses where relays are used: a keeper would
+otherwise tell everyone who gets the link where its owner lives.
 
 **The Pumas helper is part of it**, on the same address with the same rules, so both websites and people
 have one thing to run. `src/pumas` does not know about the web server, so that other parts can use it.
