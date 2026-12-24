@@ -42,6 +42,15 @@ canceller, for browsers that update themselves anyway.
 looks in each theme. Ink is stored as a colour, except that the one darkest ink stands for "readable on the
 board" and is drawn light in the dark theme.
 
+**The background belongs to the board.** It is stored by name next to the title, so everyone sees the same
+one, and an unknown or missing name shows the first. Patterns are drawn on one canvas, because tiled CSS
+gradients and masks made panning several times slower in Firefox.
+
+Some backgrounds move. They draw at most about 30 pictures a second and stop while the page is hidden, but
+still cost some battery, and some quality when someone shares a screen that shows the board. So the default
+is a still one, and because the choice is made for everyone, each person can stop the movement for
+themselves. That choice stays in their browser and starts from the system's setting for reduced motion.
+
 ## Consequences
 
 - People still running a version from before this decision do not see galleries, screens or new shapes,

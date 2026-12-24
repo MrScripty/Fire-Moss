@@ -1,0 +1,130 @@
+<script lang="ts">
+  import { MOVING, STILL, type Backdrop as Kind } from '../lib/board/backdrop';
+  import { motion } from '../lib/motion.svelte';
+  import Backdrop from './Backdrop.svelte';
+
+  let { chosen = $bindable() }: { chosen: Kind } = $props();
+
+  const NAMES: Record<Kind, string> = {
+    mist: 'Mist',
+    contours: 'Contours',
+    dots: 'Dots',
+    grid: 'Grid',
+    plain: 'Plain',
+    aurora: 'Aurora',
+    embers: 'Embers',
+    tides: 'Tides',
+    ripples: 'Ripples',
+  };
+</script>
+
+<fieldset aria-describedby="backdrop-help">
+  <legend>Board background</legend>
+  {#each [STILL, MOVING] as kinds (kinds)}
+    <div class="options">
+      {#each kinds as kind (kind)}
+        <label>
+          <input type="radio" name="backdrop" value={kind} bind:group={chosen} />
+          <span class="preview"><Backdrop {kind} x={0} y={0} zoom={1} small /></span>
+          {NAMES[kind]}
+        </label>
+      {/each}
+    </div>
+  {/each}
+  <p id="backdrop-help">Everyone on this board sees the same one.</p>
+  <label class="motion">
+    <input type="checkbox" bind:checked={motion.allowed} />
+    Let backgrounds move on my screen
+  </label>
+</fieldset>
+
+<style>
+  fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  legend {
+    margin-bottom: 6px;
+  }
+
+  .options {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+  }
+
+  .options + .options {
+    margin-top: 10px;
+  }
+
+  .options label {
+    display: grid;
+    gap: 5px;
+    font-size: 13px;
+    text-align: center;
+    color: var(--text-soft);
+    cursor: pointer;
+  }
+
+  .options input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .preview {
+    position: relative;
+    height: 52px;
+    overflow: hidden;
+    border-radius: 9px;
+    box-shadow: 0 0 0 1px var(--line-strong);
+    /* Stronger than on the board, to be recognised at this size. */
+    --canvas-dot: color-mix(in srgb, var(--text-soft) 65%, transparent);
+  }
+
+  .options label:hover,
+  .options label:has(:checked) {
+    color: var(--text);
+  }
+
+  :checked + .preview {
+    box-shadow:
+      0 0 0 2px var(--surface),
+      0 0 0 4px var(--accent);
+  }
+
+  :focus-visible + .preview {
+    outline: 2px solid var(--accent);
+    outline-offset: 6px;
+  }
+
+  p {
+    margin: 6px 0 0;
+    font-size: 13px;
+    color: var(--text-soft);
+  }
+
+  .motion {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  .motion input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+
+  @media (forced-colors: active) {
+    :checked + .preview {
+      outline: 2px solid;
+    }
+  }
+</style>

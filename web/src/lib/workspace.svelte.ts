@@ -7,6 +7,7 @@ import { AssetDb } from './assets/db';
 import { itemFromFile } from './assets/import';
 import { AssetLibrary } from './assets/library.svelte';
 import { readBackup, writeBackup, type Backup } from './backup';
+import { BACKDROPS, type Backdrop } from './board/backdrop';
 import { Board, byStacking, galleryKind } from './board/board';
 import { PLAIN_INK, type Item, type Route, type ShapeKind, type Tone } from './board/items';
 import { People, makeUser } from './board/presence.svelte';
@@ -75,6 +76,7 @@ export class Workspace {
   active = $state<string | null>(null);
   online = $state(false);
   title = $state('');
+  backdrop = $state<Backdrop>(BACKDROPS[0]);
   /** The peer whose view we mirror. */
   following = $state<string | null>(null);
   profile: Profile = $state({ name: '', color: '' });
@@ -200,10 +202,12 @@ export class Workspace {
     this.board.undo.on('stack-item-added', updateHistory);
     this.board.undo.on('stack-item-popped', updateHistory);
     this.title = this.board.title;
+    this.backdrop = this.board.backdrop;
     this.#stop.push(
       this.board.onItems(refresh),
-      this.board.onTitle(() => {
+      this.board.onDetails(() => {
         this.title = this.board.title;
+        this.backdrop = this.board.backdrop;
         this.#remember();
       }),
     );

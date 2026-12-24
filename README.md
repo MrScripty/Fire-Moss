@@ -14,7 +14,7 @@ On a board you can:
 - save any file, or all of them at once, to your computer
 - play audio and video in step, and turn a 3D model for everyone
 - share your screen, and talk in the built-in voice chat
-- work in a light or a dark theme
+- work in a light or a dark theme, on a plain, patterned or slowly moving background
 - generate text, pictures and speech with [Pumas Library](#generating-with-pumas-library) on your own computer
 - see everyone's cursor and selection, and follow someone around
 
@@ -42,8 +42,10 @@ around. Changes made apart are merged when people meet again. Two things follow 
 | Browsers | Tested in Chromium and Firefox. Safari has not been tried |
 
 Double-click writes a note, the wheel or the middle button pans, Ctrl+wheel zooms and holding space
-drags the board. The theme is under **Board settings**, and only changes what you see yourself. Hover
-over a tool to see its key.
+drags the board. The theme and the background are under **Board settings**: the theme only changes what
+you see yourself, and the background is the same for everyone on the board. If it moves, you can keep it
+still on your own screen; it starts still if your system asks for less motion. Hover over a tool to see its
+key.
 
 - **Diagrams:** drag from a green dot beside a shape to pull out an arrow. Let go on another item to
   connect them, or on an empty spot to add the next shape. Double-click a shape or arrow to label it.
