@@ -31,7 +31,7 @@ sender proved to be an editor. `CHANGES_BOARD` in `protocol.ts` says so for ever
 | Presence: name, cursor, selection | Strokes while they are drawn |
 | Voice, and setting up direct connections | Pictures of a shared screen |
 | Confirming a picture of a shared screen | A new link |
-| Asking for files, earlier versions included | |
+| Asking for files, earlier versions included | Lending AI models, and [using those of others](0010-lending-models.md) |
 
 Sharing a screen puts an item on the board, comments are in the document, and linked files add versions to it, so
 viewers can do none of these. The document of a viewer refuses changes in

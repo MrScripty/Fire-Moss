@@ -22,7 +22,8 @@ On a board you can:
 - play audio and video in step, and turn a 3D model for everyone
 - share your screen, and talk in the built-in voice chat
 - work in a light or a dark theme, on a plain, patterned or slowly moving background
-- generate text, pictures and speech with [Pumas Library](#generating-with-pumas-library) on your own computer
+- generate text, pictures and speech with [Pumas Library](#generating-with-pumas-library) on your own computer,
+  or on that of someone who lends it to the board
 - see everyone's cursor and selection, and follow someone around
 - present a board area by area in full screen, with everyone who follows seeing the same
 - invite people who can edit, or who can only look, and remove someone again
@@ -191,7 +192,8 @@ itself; to see it from elsewhere, forward the port with `ssh -L 8317:127.0.0.1:8
 ## Generating with Pumas Library
 
 Someone who runs [Pumas Library](https://github.com/MrScripty/Pumas-Library) can use its models from a
-board. Prompts go to their own computer only; what comes out is added to the board for everyone.
+board. Prompts go to their own computer only; what comes out is added to the board for everyone. They can
+also [lend their models](#lending-your-models-to-the-board) to the others, who then need none of this.
 
 Pumas refuses requests from websites, so a small helper passes them along. It only listens on your
 computer, only accepts the Fire Moss website, and only reaches the routes that list models and generate
@@ -207,6 +209,20 @@ content. It needs Python 3.9 or later and nothing else.
 
 If you serve Fire Moss from another address, add `--allow-origin https://your.address`. Speech needs a
 version of Pumas Library later than 0.8.2.
+
+### Lending your models to the board
+
+One strong computer can serve the whole group. Once you are connected, choose **Let others use your models** in
+the same panel, tick the models and choose **Offer to this board**. Everyone who can edit the board then finds
+them under **Generate with Pumas**, marked as being on your computer.
+
+- Their requests run on your computer, one at a time, and yours go first. You see who asks for what, and can
+  stop one request or all of them.
+- **You can read what they ask for**, including the notes they send along. They are told so.
+- It is off until you turn it on, and off again when you leave or reload the page, which has to stay open.
+- They cannot reach Pumas itself or anything else on your computer. They can keep it busy, so
+  lend only to people you trust with that.
+- [How this works, and where it ends](docs/decisions/0010-lending-models.md).
 
 ## What passes through other people's computers
 
@@ -274,8 +290,9 @@ Why it is built this way is recorded in `docs/decisions`:
 [keeping boards online](docs/decisions/0005-keeping-boards-online.md),
 [comments](docs/decisions/0006-comments.md),
 [versions of files](docs/decisions/0007-versions-of-files.md),
-[board history](docs/decisions/0008-board-history.md) and
-[finding your way on a large board](docs/decisions/0009-finding-your-way.md).
+[board history](docs/decisions/0008-board-history.md),
+[finding your way on a large board](docs/decisions/0009-finding-your-way.md) and
+[lending AI models to the board](docs/decisions/0010-lending-models.md).
 
 ### Publishing
 

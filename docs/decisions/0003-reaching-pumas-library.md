@@ -36,8 +36,10 @@ that run on stable-diffusion.cpp.
   be made in Pumas itself, and the app would then only need Pumas's address.
 - **A browser extension.** Needs a store listing per browser, and broader permissions than the helper.
 - **Generating through another member's Pumas.** Would let anyone with an invite use someone's computer.
+  Since [record 10](0010-lending-models.md), people can offer that themselves, visibly and within limits.
 
 ## Consequences
 
 - Whoever controls the allowed website can use the user's models while the helper runs.
-- Every person who wants to generate needs their own Pumas and helper.
+- Every person who wants to generate needs their own Pumas and helper, or someone on the board who
+  [lends theirs](0010-lending-models.md).

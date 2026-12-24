@@ -18,7 +18,17 @@ export interface PumasModel {
   does: Work[] | null;
 }
 
-export class PumasError extends Error {}
+/** What went wrong, for those who should not see the text of the error. */
+export type PumasProblem = 'unreachable' | 'outdated' | 'empty' | 'too-long' | 'failed';
+
+export class PumasError extends Error {
+  constructor(
+    message: string,
+    readonly problem: PumasProblem = 'failed',
+  ) {
+    super(message);
+  }
+}
 
 const MAX_MODELS = 500;
 const MAX_TEXT = 200_000;
@@ -76,13 +86,14 @@ async function call(address: string, path: string, init: RequestInit): Promise<R
     if (init.signal?.aborted && !timedOut) throw error;
     throw new PumasError(
       'Nothing answered. Check that the helper is running and that the browser may reach apps on this computer.',
+      'unreachable',
     );
   }
   if (response.ok) return response;
-  throw new PumasError(await failureOf(response));
+  throw await failureOf(response);
 }
 
-async function failureOf(response: Response): Promise<string> {
+async function failureOf(response: Response): Promise<PumasError> {
   let body: unknown = null;
   try {
     body = JSON.parse(await response.text());
@@ -91,12 +102,19 @@ async function failureOf(response: Response): Promise<string> {
   }
   const error = isRecord(body) && isRecord(body.error) ? body.error : null;
   if (error?.code === 'route_not_found') {
-    return 'This version of Pumas Library cannot do that yet. Update it and try again.';
+    return new PumasError(
+      'This version of Pumas Library cannot do that yet. Update it and try again.',
+      'outdated',
+    );
   }
-  if (typeof error?.message === 'string') return `Pumas: ${error.message.slice(0, 500)}`;
-  return response.status === 403
-    ? 'Pumas refused this website. Use the helper’s address instead of the one Pumas uses itself.'
-    : `Pumas answered with error ${response.status}`;
+  if (typeof error?.message === 'string') {
+    return new PumasError(`Pumas: ${error.message.slice(0, 500)}`);
+  }
+  return new PumasError(
+    response.status === 403
+      ? 'Pumas refused this website. Use the helper’s address instead of the one Pumas uses itself.'
+      : `Pumas answered with error ${response.status}`,
+  );
 }
 
 function post(address: string, path: string, body: unknown, signal: AbortSignal) {
@@ -138,7 +156,9 @@ export async function writeText(
   let length = 0;
   const add = (piece: string) => {
     length += piece.length;
-    if (length > MAX_TEXT) throw new PumasError('The answer became too long, so it was cut off');
+    if (length > MAX_TEXT) {
+      throw new PumasError('The answer became too long, so it was cut off', 'too-long');
+    }
     if (piece) onText(piece);
   };
   if (!response.headers.get('Content-Type')?.includes('text/event-stream')) {
@@ -146,7 +166,7 @@ export async function writeText(
   } else {
     for await (const event of serverEvents(response)) add(textOf(event, 'delta'));
   }
-  if (length === 0) throw new PumasError('The model wrote nothing');
+  if (length === 0) throw new PumasError('The model wrote nothing', 'empty');
 }
 
 export function textOf(event: unknown, part: 'message' | 'delta'): string {
