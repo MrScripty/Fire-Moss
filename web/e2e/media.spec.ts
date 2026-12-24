@@ -61,7 +61,7 @@ test('the picture follows the timeline while it is dragged', async ({ person }) 
     // The button is still down.
     await expect.poll(() => time(ana.page, 'video')).toBeCloseTo(length * share, 0.9);
     expect(Number(await slider.inputValue())).toBeCloseTo(length * share, 0.9);
-    await ana.page.mouse.move(at(share)[0] + 1, at(share)[1]);
+    // Ben gets there too, although the pointer now rests.
     await expect.poll(() => time(ben.page, 'video')).toBeCloseTo(length * share, 0.9);
   }
   await ana.page.mouse.up();

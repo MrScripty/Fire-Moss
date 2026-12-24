@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import Icon from '../components/Icon.svelte';
   import { playbackPosition, type MediaItem } from '../lib/board/items';
   import { getWorkspace } from '../lib/context';
@@ -24,6 +25,7 @@
   /** Whether it was playing when someone here started dragging the timeline. */
   let scrubbing: { resume: boolean } | null = null;
   let lastShared = 0;
+  let shareTimer: ReturnType<typeof setTimeout> | undefined;
   /** Where to go once the picture at the previous position is ready. */
   let wanted: number | null = null;
 
@@ -73,16 +75,27 @@
       media.pause();
       seek(media, to);
     }
-    const now = performance.now();
-    if (now - lastShared < SHARE_MS) return;
-    lastShared = now;
-    share(false, to);
+    // Always ends with the newest position, also when the pointer comes to rest.
+    shareTimer ??= setTimeout(
+      () => {
+        shareTimer = undefined;
+        lastShared = performance.now();
+        share(false, position);
+      },
+      Math.max(0, lastShared + SHARE_MS - performance.now()),
+    );
   }
+
+  function stopSharingSoon() {
+    clearTimeout(shareTimer);
+    shareTimer = undefined;
+  }
+  onDestroy(stopSharingSoon);
 
   function release(to: number) {
     const resume = scrubbing?.resume ?? playing;
     scrubbing = null;
-    lastShared = 0;
+    stopSharingSoon();
     ended = false;
     position = to;
     share(resume, to);
