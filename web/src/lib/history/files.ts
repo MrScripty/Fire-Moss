@@ -16,10 +16,10 @@ export interface Source {
 export class MomentFiles {
   #db: MomentDb;
   #source: Source;
-  #board: string;
+  #board: () => string;
   #loading = new Map<string, Promise<Blob>>();
 
-  constructor(db: MomentDb, source: Source, board: string) {
+  constructor(db: MomentDb, source: Source, board: () => string) {
     this.#db = db;
     this.#source = source;
     this.#board = board;
@@ -27,7 +27,7 @@ export class MomentFiles {
 
   async add(data: Uint8Array<ArrayBuffer>): Promise<string> {
     const hash = await this.#source.offer(data);
-    await this.#db.put(hash, new Blob([data]), this.#board);
+    await this.#db.put(hash, new Blob([data]), this.#board());
     return hash;
   }
 
@@ -48,16 +48,16 @@ export class MomentFiles {
     const file = new Blob([data as Uint8Array<ArrayBuffer>]);
     // What is kept here is removed one day. Someone could list a picture as a
     // moment to have it removed as well.
-    if (await isMomentFile(file, id)) await this.#db.put(asset, file, this.#board);
+    if (await isMomentFile(file, id)) await this.#db.put(asset, file, this.#board());
     return file;
   }
 
   /** Makes sure that this browser could give the moment to others. */
   async keep(moment: Moment): Promise<void> {
-    if (!(await this.#db.claim(moment.asset, this.#board))) await this.load(moment);
+    if (!(await this.#db.claim(moment.asset, this.#board()))) await this.load(moment);
   }
 
   drop(moment: Moment): Promise<void> {
-    return this.#db.drop(moment.asset, this.#board);
+    return this.#db.drop(moment.asset, this.#board());
   }
 }

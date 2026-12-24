@@ -35,7 +35,7 @@ export class History {
 
   constructor(workspace: Workspace, db: MomentDb) {
     this.#workspace = workspace;
-    const { assets, board, session, room } = workspace;
+    const { assets, board, session } = workspace;
     this.#store = new HistoryStore(board.doc);
     this.#files = new MomentFiles(
       db,
@@ -44,7 +44,8 @@ export class History {
         fetch: (hash, maxBytes) => assets.fetch(hash, maxBytes),
         saved: (hash) => assets.here(hash),
       },
-      room,
+      // It changes when the link is replaced.
+      () => workspace.room,
     );
     this.#maker = new Maker({
       board,
@@ -53,7 +54,7 @@ export class History {
       canEdit: () => workspace.canEdit,
       author: () => workspace.profile.name,
       me: session.id,
-      others: () => session.peers,
+      others: () => [...session.peers].filter((peer) => session.isEditor(peer)),
       onProblem: (problem) => {
         if (problem && !this.problem) console.warn('Could not keep a moment', problem);
         this.problem = problem?.message ?? '';

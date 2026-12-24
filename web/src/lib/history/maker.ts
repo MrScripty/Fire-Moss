@@ -12,7 +12,7 @@ export interface Surroundings {
   addFile(data: Uint8Array<ArrayBuffer>): Promise<string>;
   canEdit(): boolean;
   author(): string;
-  /** Ids of this person and the others who are here. */
+  /** Ids of this person and the others who are here and may change the board. */
   me: string;
   others(): Iterable<string>;
   /** Called when automatic moments start to fail, and with null when they work again. */

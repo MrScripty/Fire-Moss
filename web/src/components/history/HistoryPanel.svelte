@@ -95,7 +95,7 @@
   {:else}
     <p>
       Nothing is kept yet. While people work, the board is kept every ten minutes, and you can look
-      at how it was and bring things back.
+      at how it was{workspace.canEdit ? ' and bring things back' : ''}.
     </p>
   {/if}
 </aside>

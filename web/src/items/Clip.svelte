@@ -10,7 +10,7 @@
   /** Playing, pausing and seeking happen for everyone on the board at once. */
   const { item }: { item: MediaItem } = $props();
   const workspace = getSurroundings();
-  const { assets, board, canEdit, comments } = workspace;
+  const { assets, board, canOperate, comments } = workspace;
   /** Correcting less than this while playing would be heard as a stutter. */
   const MAX_DRIFT_S = 0.4;
   const MAX_PAUSED_DRIFT_S = 0.05;
@@ -221,7 +221,7 @@
         <!-- Someone who may only look has nothing to press, unless their own
              browser waits for a click before it plays any sound, or they look at a
              comment, which nobody else notices. -->
-        {#if canEdit || blocked || alone}
+        {#if canOperate || blocked || alone}
           <button
             class="play"
             onclick={toggle}
@@ -230,7 +230,7 @@
             <Icon name={playing && !blocked ? 'pause' : 'play'} size={18} />
           </button>
         {/if}
-        {#if canEdit || alone}
+        {#if canOperate || alone}
           <input
             bind:this={line}
             type="range"

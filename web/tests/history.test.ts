@@ -3,6 +3,7 @@ import * as Y from 'yjs';
 import { Board } from '../src/lib/board/board';
 import type { FileLike, NewItem } from '../src/lib/board/items';
 import { CommentStore } from '../src/lib/comments/store';
+import { isOwner } from '../src/lib/history/db';
 import { Maker } from '../src/lib/history/maker';
 import {
   decodeMoment,
@@ -18,6 +19,7 @@ import { bringBack, differenceOf } from '../src/lib/history/restore';
 import { EVERY_MS, isDrastic, isDue } from '../src/lib/history/rhythm';
 import { HistoryStore } from '../src/lib/history/store';
 import { rewrite } from '../src/lib/history/stored';
+import { noteMove } from '../src/lib/storage';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -804,6 +806,25 @@ describe('when moments are kept', () => {
     expect(store.all()).toHaveLength(MAX_NAMED);
     settled(people);
   });
+});
+
+it('knows its files under the id from before the link was replaced', () => {
+  const stored = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => void stored.set(key, value),
+  });
+  try {
+    noteMove('first', 'second', 'invite');
+    noteMove('second', 'third', 'invite');
+    expect(isOwner('first', 'third')).toBe(true);
+    expect(isOwner('third', 'third')).toBe(true);
+    expect(isOwner('another', 'third')).toBe(false);
+    // Files that several boards need belong to none of them.
+    expect(isOwner('', 'third')).toBe(false);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 it('shows items without reaching past the board they are on', () => {

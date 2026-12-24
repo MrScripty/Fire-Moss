@@ -6,12 +6,24 @@
  * leaves the other database as older pages know it.
  */
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import { formerRooms } from '../storage';
 
 interface Kept {
   file: Blob;
-  /** The board it belongs to, or empty when several boards here list it, as copies do. */
+  /**
+   * The board it belongs to, or empty when several boards here list it, as copies
+   * do. It may still have the id from before the link of the board was replaced.
+   */
   board: string;
 }
+
+/**
+ * Replacing a link gives a board another id. That is noted before anything else
+ * happens (see `storage.ts`), so nothing here has to be rewritten at that moment,
+ * and closing the page halfway does no harm.
+ */
+export const isOwner = (known: string, board: string) =>
+  known === board || formerRooms(board).includes(known);
 
 interface MomentSchema extends DBSchema {
   moments: { key: string; value: Kept };
@@ -40,7 +52,8 @@ export class MomentDb {
   async put(hash: string, file: Blob, board: string): Promise<void> {
     const tx = this.#db.transaction('moments', 'readwrite');
     const known = await tx.store.get(hash);
-    await tx.store.put({ file, board: known && known.board !== board ? '' : board }, hash);
+    const isShared = known !== undefined && !isOwner(known.board, board);
+    await tx.store.put({ file, board: isShared ? '' : board }, hash);
     await tx.done;
   }
 
@@ -49,7 +62,7 @@ export class MomentDb {
     const tx = this.#db.transaction('moments', 'readwrite');
     const known = await tx.store.get(hash);
     if (known && known.board !== board && known.board !== '') {
-      await tx.store.put({ ...known, board: '' }, hash);
+      await tx.store.put({ ...known, board: isOwner(known.board, board) ? board : '' }, hash);
     }
     await tx.done;
     return known !== undefined;
@@ -59,7 +72,7 @@ export class MomentDb {
   async drop(hash: string, board: string): Promise<void> {
     const tx = this.#db.transaction('moments', 'readwrite');
     const known = await tx.store.get(hash);
-    if (known?.board === board) await tx.store.delete(hash);
+    if (known && isOwner(known.board, board)) await tx.store.delete(hash);
     await tx.done;
   }
 

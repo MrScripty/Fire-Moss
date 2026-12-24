@@ -190,6 +190,11 @@ export class Workspace {
     return this.session.canEdit;
   }
 
+  /** Playing a clip or turning a page here does so for everyone. */
+  get canOperate(): boolean {
+    return this.canEdit;
+  }
+
   static async open(link: string, profile: Profile, restore?: Backup): Promise<Workspace> {
     await loadNetworking();
     const settings = loadSettings();
@@ -264,11 +269,6 @@ export class Workspace {
     // decline, in which case backups remain the safe option.
     void navigator.storage?.persist?.();
     return workspace;
-  }
-
-  /** Whether this person may change the board. */
-  get canEdit(): boolean {
-    return true;
   }
 
   /** The board makes no sound while someone looks at how it was, or compares versions. */

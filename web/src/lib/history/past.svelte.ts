@@ -26,6 +26,8 @@ export class Past implements Surroundings {
   readonly selection = new SvelteSet<string>();
   readonly camera = new Camera();
   readonly canEdit = false;
+  /** Nobody else notices when clips are played and pages turned in here. */
+  readonly canOperate = true;
   readonly quiet = false;
   /** That compares and changes versions on the open board. */
   readonly showVersions = null;

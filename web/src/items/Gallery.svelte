@@ -13,7 +13,7 @@
   /** Pictures, video and models show one at a time; sounds and files are a list. */
   const { item }: { item: GalleryItem } = $props();
   const workspace = getSurroundings();
-  const { board, canEdit, comments } = workspace;
+  const { board, canEdit, canOperate, comments } = workspace;
   /** Height of the strip below the picture. */
   const BAR = 40;
 
@@ -123,7 +123,7 @@
         {/if}
       {/key}
       <!-- Turning it turns it for everyone. -->
-      {#each canEdit ? ([{ name: 'Previous', by: -1, icon: 'previous' }, { name: 'Next', by: 1, icon: 'next' }] as const) : [] as { name, by, icon } (name)}
+      {#each canOperate ? ([{ name: 'Previous', by: -1, icon: 'previous' }, { name: 'Next', by: 1, icon: 'next' }] as const) : [] as { name, by, icon } (name)}
         <button
           class="turn {icon}"
           data-interactive
@@ -148,7 +148,7 @@
             aria-label="Show {member.name}, {place + 1} of {item.members.length}"
             title={member.name}
             aria-current={member.id === current.id}
-            disabled={!canEdit}
+            disabled={!canOperate}
             onclick={() => show(member.id)}
             {@attach keepInView(member.id === current.id)}
           >

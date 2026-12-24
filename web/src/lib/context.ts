@@ -16,6 +16,7 @@ export interface Surroundings extends Pick<
   | 'board'
   | 'camera'
   | 'canEdit'
+  | 'canOperate'
   | 'foundCell'
   | 'landing'
   | 'reveal'
