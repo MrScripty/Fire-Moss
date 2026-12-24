@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Tone } from '../lib/board/items';
+  import { inkColor } from './ink';
 
   /** A row of colours, either inks or the paler backgrounds. */
   const {
@@ -17,7 +18,7 @@
 {#each options as { label, value, tone } (value)}
   <button
     class={['swatch', tone]}
-    style:background={tone ? null : value}
+    style:--color={tone ? null : inkColor(value)}
     aria-label={label}
     title={label}
     aria-pressed={chosen === value}
@@ -27,36 +28,55 @@
 
 <style>
   .swatch {
-    width: 26px;
-    height: 26px;
-    margin: 6px 4px;
+    position: relative;
+    width: 28px;
+    height: 36px;
     flex: none;
-    border: 1.5px solid rgb(23 37 28 / 25%);
+    border: 0;
+    border-radius: 9px;
+    background: none;
+  }
+
+  .swatch::after {
+    content: '';
+    position: absolute;
+    left: 4px;
+    top: 8px;
+    width: 20px;
+    height: 20px;
     border-radius: 50%;
+    background: var(--color);
+    box-shadow: inset 0 0 0 1px light-dark(rgb(20 34 30 / 18%), rgb(255 255 255 / 22%));
   }
 
-  .swatch[aria-pressed='true'] {
+  .swatch:hover::after {
+    transform: scale(1.12);
+  }
+
+  .swatch[aria-pressed='true']::after {
     box-shadow:
-      0 0 0 2px var(--lichen),
-      0 0 0 4px var(--ink);
+      inset 0 0 0 1px light-dark(rgb(20 34 30 / 18%), rgb(255 255 255 / 22%)),
+      0 0 0 2px var(--surface),
+      0 0 0 4px var(--accent);
   }
 
+  /* The edges, because the fills are too faint to tell apart at this size. */
   .paper {
-    background: var(--tone-paper);
+    --color: var(--tone-paper);
   }
   .moss {
-    background: var(--tone-moss);
+    --color: var(--tone-moss-edge);
   }
   .ember {
-    background: var(--tone-ember);
+    --color: var(--tone-ember-edge);
   }
   .sky {
-    background: var(--tone-sky);
+    --color: var(--tone-sky-edge);
   }
   .sun {
-    background: var(--tone-sun);
+    --color: var(--tone-sun-edge);
   }
   .clear {
-    background: linear-gradient(135deg, #fff 46%, var(--seta) 46% 54%, #fff 54%);
+    --color: linear-gradient(135deg, transparent 46%, var(--text-soft) 46% 54%, transparent 54%);
   }
 </style>

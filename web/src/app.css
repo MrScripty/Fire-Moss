@@ -1,27 +1,63 @@
+/*
+ * Every colour comes from here, as a pair for the light and the dark theme.
+ * Which one applies follows `color-scheme`: the system's, unless someone chose
+ * a theme (see lib/theme.svelte.ts). Moss green marks what can be used or is
+ * chosen; ember red is kept for what is live, stops something, or went wrong.
+ */
 :root {
-  --stone: #d8dfd5;
-  --stone-dot: #b4c0b1;
-  --lichen: #f4f7f0;
-  --lichen-deep: #e4eadf;
-  --ink: #17251c;
-  --ink-soft: #4b5d52;
-  --edge: #bfcabb;
-  --seta: #b3203a;
-  --seta-deep: #8d1730;
-  --moss: #356b35;
-  --lift: 0 1px 2px rgb(23 37 28 / 18%), 0 6px 18px rgb(23 37 28 / 14%);
+  color-scheme: light dark;
 
-  --tone-paper: #fdfefb;
-  --tone-moss: #cde2bf;
-  --tone-ember: #f2c5c6;
-  --tone-sky: #c3dcea;
-  --tone-sun: #f3e29f;
+  --canvas: light-dark(#eff2f1, #161a19);
+  --canvas-dot: light-dark(#cbd4d0, #2f3836);
+  --surface: light-dark(#ffffff, #212726);
+  --sunken: light-dark(#f3f6f5, #1a1f1e);
+  --hover: light-dark(#edf1ef, #2e3634);
+  --line: light-dark(#dce2df, #353e3b);
+  --line-strong: light-dark(#bec8c4, #505c58);
+  --text: light-dark(#18201e, #e7ecea);
+  --text-soft: light-dark(#586461, #9ca9a5);
 
-  font-family: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+  --accent: light-dark(#23704a, #86cda4);
+  --accent-strong: light-dark(#1a5a3a, #a0dcb9);
+  --accent-tint: light-dark(#e2f0e8, #28392f);
+  --on-accent: light-dark(#ffffff, #0f2017);
+  --ember: light-dark(#bd2743, #f58296);
+  --ember-tint: light-dark(#fbecee, #3b272b);
+  --on-ember: light-dark(#ffffff, #2b0b12);
+
+  /* Backgrounds that people choose: a faint fill, and an edge that tells them apart. */
+  --tone-paper: var(--surface);
+  --tone-paper-edge: var(--line);
+  --tone-moss: light-dark(#edf6ef, #1f2d26);
+  --tone-moss-edge: light-dark(#bfdcc8, #3f5d4c);
+  --tone-ember: light-dark(#fcf0f0, #33262a);
+  --tone-ember-edge: light-dark(#efc8cb, #67444b);
+  --tone-sky: light-dark(#edf4fa, #1e2a34);
+  --tone-sky-edge: light-dark(#bdd7ea, #3c5668);
+  --tone-sun: light-dark(#fbf6e8, #2f2b20);
+  --tone-sun-edge: light-dark(#e6d6a6, #5f553a);
+
+  /* The pen that is dark on a light board and light on a dark one. */
+  --plain-ink: light-dark(#1c2b21, #e2e9e6);
+
+  --radius: 12px;
+  --card-shadow: 0 1px 2px light-dark(rgb(20 34 30 / 6%), rgb(0 0 0 / 24%));
+  --lift:
+    0 1px 2px light-dark(rgb(20 34 30 / 7%), rgb(0 0 0 / 30%)),
+    0 8px 24px -6px light-dark(rgb(20 34 30 / 14%), rgb(0 0 0 / 50%));
+
+  font-family: 'Instrument Sans Variable', system-ui, sans-serif;
   font-size: 15px;
-  line-height: 1.4;
-  color: var(--ink);
+  line-height: 1.45;
+  color: var(--text);
+}
+
+:root[data-theme='light'] {
   color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
 }
 
 *,
@@ -38,13 +74,16 @@ body,
 }
 
 body {
-  background: var(--stone);
+  background: var(--canvas);
   overflow: hidden;
   overscroll-behavior: none;
+  -webkit-font-smoothing: antialiased;
 }
 
 button,
-input {
+input,
+select,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -58,30 +97,43 @@ button:disabled {
   opacity: 0.4;
 }
 
+::placeholder {
+  color: var(--text-soft);
+  opacity: 1;
+}
+
 :focus-visible {
-  outline: 2px solid var(--seta);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
 .button {
-  border: 0;
-  border-radius: 8px;
-  padding: 9px 16px;
-  font-weight: 600;
-  background: var(--lichen-deep);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 0 14px;
+  background: var(--surface);
+  font-size: 14px;
+  font-weight: 550;
+  white-space: nowrap;
 }
 
 .button:hover:not(:disabled) {
-  background: #d6dfd0;
+  background: var(--hover);
 }
 
 .button.primary {
-  background: var(--seta);
-  color: #fff;
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .button.primary:hover:not(:disabled) {
-  background: var(--seta-deep);
+  background: var(--accent-strong);
 }
 
 .field {
@@ -89,42 +141,111 @@ button:disabled {
   gap: 6px;
 }
 
-.field > span {
-  font-weight: 600;
+.field > span,
+legend {
+  padding: 0;
+  font-size: 14px;
+  font-weight: 550;
 }
 
-.field input {
+.field :is(input, select, textarea) {
   width: 100%;
-  border: 1.5px solid var(--edge);
-  border-radius: 8px;
-  padding: 9px 12px;
-  background: #fff;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  padding: 8px 11px;
+  background: var(--sunken);
+}
+
+.field :is(input, select, textarea):focus-visible {
+  border-color: var(--accent);
+  outline-offset: 0;
+  outline-width: 1px;
 }
 
 .panel {
-  background: var(--lichen);
-  border-radius: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
   box-shadow: var(--lift);
+}
+
+/* What files, galleries, spreadsheets and shared screens on the board look like. */
+.card {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
 }
 
 .icon-button {
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 9px;
   background: transparent;
 }
 
 .icon-button:hover:not(:disabled) {
-  background: var(--lichen-deep);
+  background: var(--hover);
 }
 
 .icon-button[aria-pressed='true'],
 .icon-button[aria-pressed='true']:hover {
-  background: var(--ink);
-  color: var(--lichen);
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+
+/* A choice between a few things, made of radio buttons. */
+.segments {
+  display: flex;
+  gap: 2px;
+  margin: 0;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--sunken);
+}
+
+.segments label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--text-soft);
+  cursor: pointer;
+}
+
+.segments label:hover {
+  color: var(--text);
+}
+
+.segments input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.segments :has(:checked) {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+
+.segments :has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .visually-hidden {
@@ -136,26 +257,34 @@ button:disabled {
   white-space: nowrap;
 }
 
-dialog {
+dialog.panel {
   width: min(460px, calc(100vw - 32px));
-  border: 0;
   padding: 24px;
-  color: inherit;
+  border-radius: 18px;
 }
 
 dialog::backdrop {
-  background: rgb(23 37 28 / 38%);
+  background: light-dark(rgb(24 32 30 / 32%), rgb(0 0 0 / 55%));
 }
 
 dialog h2 {
   margin: 0 0 6px;
-  font-size: 1.45rem;
-  line-height: 1.2;
+  font-size: 1.3rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
 }
 
 dialog p {
   margin: 0 0 16px;
-  color: var(--ink-soft);
+  color: var(--text-soft);
+}
+
+@media (forced-colors: active) {
+  [aria-pressed='true'],
+  .segments :has(:checked) {
+    outline: 2px solid;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

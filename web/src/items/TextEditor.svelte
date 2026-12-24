@@ -34,12 +34,12 @@
   const access = new Compartment();
 
   const look = HighlightStyle.define([
-    { tag: tags.heading, fontWeight: '700' },
-    { tag: tags.strong, fontWeight: '700' },
+    { tag: tags.heading, fontWeight: '600' },
+    { tag: tags.strong, fontWeight: '600' },
     { tag: tags.emphasis, fontStyle: 'italic' },
     { tag: tags.strikethrough, textDecoration: 'line-through' },
-    { tag: [tags.link, tags.url], color: 'var(--seta-deep)' },
-    { tag: [tags.processingInstruction, tags.meta], color: 'var(--ink-soft)' },
+    { tag: [tags.link, tags.url], color: 'var(--accent)' },
+    { tag: [tags.processingInstruction, tags.meta], color: 'var(--text-soft)' },
   ]);
 
   function accessFor(canEdit: boolean) {
@@ -125,7 +125,11 @@
 
   .editor :global(.cm-content) {
     padding: 0;
-    caret-color: var(--seta);
+    caret-color: var(--accent);
+  }
+
+  .editor :global(.cm-placeholder) {
+    color: var(--text-soft);
   }
 
   .editor :global(.cm-line) {

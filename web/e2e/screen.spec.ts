@@ -99,3 +99,63 @@ test('declining to share is not an error', async ({ person }) => {
   await expect(ana.page.getByText('Nothing was shared')).toBeVisible();
   await expect(ana.page.locator('[data-item]')).toHaveCount(0);
 });
+
+/** Shares a picture with a steady tone, as if it were the sound of the computer. */
+async function pretendToShareSound({ page }: Person, filtered: boolean): Promise<void> {
+  await page.evaluate((restrictOwnAudio) => {
+    navigator.mediaDevices.getDisplayMedia = async () => {
+      const canvas = document.createElement('canvas');
+      const context = canvas.getContext('2d')!;
+      setInterval(() => context.fillRect(0, 0, 1, 1), 50);
+      const [video] = canvas.captureStream(15).getVideoTracks();
+      const audio = new AudioContext();
+      const output = audio.createMediaStreamDestination();
+      const tone = audio.createOscillator();
+      tone.connect(output);
+      tone.start();
+      const [sound] = output.stream.getAudioTracks();
+      video!.getSettings = () => ({ displaySurface: 'monitor', width: 1280, height: 720 });
+      sound!.getSettings = () => ({ restrictOwnAudio }) as MediaTrackSettings;
+      return new MediaStream([video!, sound!]);
+    };
+  }, filtered);
+}
+
+/** How loud the shared screen is for someone, from 0 to 1. */
+const loudness = ({ page }: Person) =>
+  page.locator('[data-type=screen] video').evaluate(async (video: HTMLVideoElement) => {
+    const context = new AudioContext();
+    const analyser = context.createAnalyser();
+    context.createMediaStreamSource(video.srcObject as MediaStream).connect(analyser);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const samples = new Float32Array(analyser.fftSize);
+    analyser.getFloatTimeDomainData(samples);
+    await context.close();
+    return Math.max(...samples.map(Math.abs));
+  });
+
+for (const filtered of [false, true]) {
+  test(`voices are not heard twice when the browser ${
+    filtered ? 'filters them out' : 'cannot filter them'
+  }`, async ({ person }) => {
+    const [ana, ben] = await together(person);
+    await expect(ana.follow(ben)).toHaveAccessibleName(/directly/);
+    for (const { page } of [ana, ben])
+      await page.getByRole('button', { name: 'Join voice' }).click();
+    await expect(ana.follow(ben)).toHaveAccessibleName(/in voice chat/);
+    await pretendToShareSound(ana, filtered);
+    await ana.page.getByRole('button', { name: 'Share your screen' }).click();
+    await expect(ben.page.locator('[data-type=screen] video')).toBeVisible();
+    const paused = ana.page.getByText('Sound paused while others talk');
+
+    if (!filtered) {
+      await expect(paused).toBeVisible();
+      await ben.page.waitForTimeout(1000);
+      expect(await loudness(ben)).toBeLessThan(0.01);
+      // Nobody else can be heard any more, so there is nothing to repeat.
+      await ben.page.getByRole('button', { name: 'Mute', exact: true }).click();
+    }
+    await expect(paused).toHaveCount(0);
+    await expect.poll(() => loudness(ben)).toBeGreaterThan(0.1);
+  });
+}

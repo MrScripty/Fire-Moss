@@ -2,6 +2,7 @@
   import { linePoints } from '../lib/board/diagram';
   import { isLine, type ShapeItem, type StrokeItem } from '../lib/board/items';
   import { strokePath } from '../lib/canvas/geometry';
+  import { inkColor } from '../components/ink';
   import ShapeLabel from './ShapeLabel.svelte';
 
   const { item }: { item: StrokeItem | ShapeItem } = $props();
@@ -17,7 +18,7 @@
     const { w, h, shape } = item;
     switch (shape) {
       case 'rectangle':
-        return [rounded(w, h, 3)];
+        return [rounded(w, h, 8)];
       case 'pill':
         return [rounded(w, h, Math.min(w, h) / 2)];
       case 'ellipse':
@@ -62,10 +63,10 @@
   <svg viewBox="0 0 {item.boxW} {item.boxH}" preserveAspectRatio="none">
     <!-- A wider invisible line makes thin strokes easy to grab. -->
     <path class="grip" d={stroke} stroke-width={14} />
-    <path class="ink" d={stroke} fill={item.color} />
+    <path class="ink" d={stroke} fill={inkColor(item.color)} />
   </svg>
 {:else}
-  <svg style:color={item.color}>
+  <svg style:color={inkColor(item.color)}>
     {#if item.fill !== 'clear' && !isLine(item)}
       <path class="ink" d={outline[0]} style:fill="var(--tone-{item.fill})" />
     {/if}

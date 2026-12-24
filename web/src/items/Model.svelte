@@ -68,6 +68,7 @@
   let last: { x: number; y: number } | null = null;
 
   function onpointerdown(event: PointerEvent) {
+    if (event.button !== 0) return;
     last = { x: event.clientX, y: event.clientY };
     canvas?.setPointerCapture(event.pointerId);
   }
@@ -115,7 +116,7 @@
   });
 </script>
 
-<div class={['model', { active }]}>
+<div class={['card model', { active }]}>
   <AssetGate asset={item.asset} bytes={item.bytes} name={item.name}>
     {#snippet children()}
       {#if failed}
@@ -150,15 +151,11 @@
 <style>
   .model {
     position: relative;
-    width: 100%;
-    height: 100%;
-    border-radius: 10px;
-    background: radial-gradient(circle at 50% 40%, #eef3ea, #c6d1c2);
-    overflow: hidden;
+    background: radial-gradient(circle at 50% 40%, var(--surface), var(--sunken));
   }
 
   .model.active {
-    box-shadow: inset 0 0 0 2px var(--seta);
+    border-color: var(--accent);
   }
 
   canvas {
@@ -183,13 +180,13 @@
 
   .hint {
     position: absolute;
-    left: 10px;
-    bottom: 8px;
+    left: 12px;
+    bottom: 9px;
     display: flex;
     align-items: center;
     gap: 5px;
     font-size: 12px;
-    color: var(--ink-soft);
+    color: var(--text-soft);
     pointer-events: none;
   }
 </style>

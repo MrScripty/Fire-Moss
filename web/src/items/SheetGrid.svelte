@@ -399,6 +399,9 @@
 
 <style>
   .sheet {
+    /* Clear of the edge that the note draws on the inside. */
+    padding: 1px;
+    --grid: color-mix(in srgb, var(--rim) 70%, transparent);
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -411,8 +414,7 @@
     align-items: center;
     flex: none;
     height: 32px;
-    border-bottom: 1px solid rgb(23 37 28 / 25%);
-    background: #fff;
+    border-bottom: 1px solid var(--rim);
   }
 
   .bar span {
@@ -458,7 +460,7 @@
     height: 24px;
     padding: 0 5px;
     overflow: hidden;
-    border: 0 solid rgb(23 37 28 / 16%);
+    border: 0 solid var(--grid);
     border-width: 0 1px 1px 0;
     text-align: left;
     text-overflow: ellipsis;
@@ -470,11 +472,11 @@
     position: sticky;
     z-index: 1;
     padding: 0;
-    background: color-mix(in srgb, var(--lichen-deep) 92%, transparent);
+    background: color-mix(in srgb, var(--rim) 28%, var(--fill, var(--canvas)));
     font-size: 12px;
     font-weight: 500;
     text-align: center;
-    color: var(--ink-soft);
+    color: var(--text-soft);
   }
 
   thead :is(th, .corner) {
@@ -496,11 +498,11 @@
   }
 
   .error {
-    color: var(--seta);
+    color: var(--ember);
   }
 
   .chosen {
-    background: rgb(179 32 58 / 9%);
+    background: color-mix(in srgb, var(--accent) 13%, transparent);
   }
 
   td[style*='--guest'] {
@@ -512,7 +514,7 @@
     border: 0;
     padding: 0 4px;
     background: transparent;
-    outline: 2px solid var(--seta);
+    outline: 2px solid var(--accent);
     outline-offset: -2px;
     caret-color: transparent;
     cursor: default;
@@ -520,8 +522,8 @@
 
   .field.typing {
     z-index: 1;
-    background: #fff;
-    caret-color: var(--seta);
+    background: var(--surface);
+    caret-color: var(--accent);
     cursor: text;
   }
 </style>

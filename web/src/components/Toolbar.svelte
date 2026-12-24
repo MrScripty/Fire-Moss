@@ -241,7 +241,7 @@
     justify-content: center;
     gap: 2px;
     max-width: 100%;
-    padding: 5px;
+    padding: 4px;
     pointer-events: auto;
   }
 
@@ -251,10 +251,10 @@
 
   .dock :global(.rule) {
     width: 1px;
-    height: 24px;
-    margin: 0 6px;
+    height: 20px;
+    margin: 0 5px;
     flex: none;
-    background: var(--edge);
+    background: var(--line);
   }
 
   .dot {
@@ -268,20 +268,21 @@
     bottom: 16px;
     display: flex;
     align-items: center;
-    padding: 5px;
+    padding: 4px;
   }
 
   .level {
-    width: 54px;
-    height: 38px;
+    width: 52px;
+    height: 36px;
     border: 0;
-    border-radius: 8px;
+    border-radius: 9px;
     background: none;
+    font-size: 13.5px;
     font-variant-numeric: tabular-nums;
   }
 
   .level:hover {
-    background: var(--lichen-deep);
+    background: var(--hover);
   }
 
   /* Out of the way of the panels at the bottom, which can grow in height. */

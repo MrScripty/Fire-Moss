@@ -37,7 +37,7 @@
     "@codemirror/language": "^6.13.1",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.4",
-    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
+    "@fontsource-variable/instrument-sans": "^5.3.1",
     "@lezer/highlight": "^1.2.5",
     "client-zip": "^2.6.0",
     "idb": "^8.0.4",

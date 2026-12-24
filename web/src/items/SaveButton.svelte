@@ -19,12 +19,13 @@
 
 <style>
   button {
-    width: 32px;
-    height: 32px;
+    width: 30px;
+    height: 30px;
     flex: none;
+    color: var(--text-soft);
   }
 
-  button:hover:not(:disabled) {
-    background: rgb(127 145 133 / 30%);
+  button:hover {
+    color: var(--text);
   }
 </style>

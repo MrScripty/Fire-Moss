@@ -128,7 +128,7 @@
 
   {#if canShareScreen()}
     <button
-      class="icon-button"
+      class={['icon-button', { live: screens.sharing }]}
       aria-label={screens.sharing ? 'Stop sharing your screen' : 'Share your screen'}
       title={screens.sharing ? 'Stop sharing your screen' : 'Share your screen'}
       aria-pressed={screens.sharing !== null}
@@ -140,7 +140,7 @@
   {/if}
   {#if voice.joined}
     <button
-      class="icon-button"
+      class={['icon-button', { live: voice.muted }]}
       aria-label={voice.muted ? 'Unmute' : 'Mute'}
       title={voice.muted ? 'Unmute' : 'Mute'}
       aria-pressed={voice.muted}
@@ -178,8 +178,8 @@
     top: 16px;
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 5px;
+    gap: 4px;
+    padding: 4px;
   }
 
   .left {
@@ -192,24 +192,23 @@
 
   .title {
     width: 190px;
-    height: 38px;
+    height: 36px;
     border: 0;
-    border-radius: 8px;
+    border-radius: 9px;
     padding: 0 8px;
     background: none;
-    font-size: 1.05rem;
-    font-weight: 650;
+    font-weight: 550;
     text-overflow: ellipsis;
   }
 
   .title:hover {
-    background: var(--lichen-deep);
+    background: var(--hover);
   }
 
   .status {
     padding-left: 10px;
-    font-size: 14px;
-    color: var(--ink-soft);
+    font-size: 13.5px;
+    color: var(--text-soft);
     white-space: nowrap;
   }
 
@@ -223,25 +222,25 @@
 
   .face {
     position: relative;
-    width: 34px;
-    height: 34px;
+    width: 32px;
+    height: 32px;
     border: 0;
     border-radius: 50%;
     color: #fff;
-    font-size: 13px;
-    font-weight: 700;
+    font-size: 12.5px;
+    font-weight: 600;
   }
 
   .face[aria-pressed='true'] {
     box-shadow:
-      0 0 0 2px var(--lichen),
-      0 0 0 4px var(--ink);
+      0 0 0 2px var(--surface),
+      0 0 0 4px var(--text);
   }
 
   .face.speaking {
     box-shadow:
-      0 0 0 2px var(--lichen),
-      0 0 0 5px #6fb25f;
+      0 0 0 2px var(--surface),
+      0 0 0 4px var(--accent);
   }
 
   .badge {
@@ -253,16 +252,9 @@
     width: 17px;
     height: 17px;
     border-radius: 50%;
-    background: var(--ink);
-  }
-
-  .bar .button {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    height: 38px;
-    padding: 0 13px;
-    white-space: nowrap;
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 0 0 1px var(--line);
   }
 
   .following {
@@ -277,7 +269,12 @@
   }
 
   .following .button {
-    padding: 5px 12px;
+    height: 30px;
+  }
+
+  .live[aria-pressed='true'] {
+    background: var(--ember-tint);
+    color: var(--ember);
   }
 
   @media (max-width: 900px) {

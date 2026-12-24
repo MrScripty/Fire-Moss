@@ -22,6 +22,7 @@
   } from '../lib/canvas/gestures';
   import { isBox, isLine } from '../lib/board/items';
   import { overlaps, strokePath, type Corner } from '../lib/canvas/geometry';
+  import { inkColor } from './ink';
   import Drawing from '../items/Drawing.svelte';
   import Cursors from './Cursors.svelte';
   import ItemView from './ItemView.svelte';
@@ -33,6 +34,8 @@
   const DOUBLE_CLICK_MS = 350;
   const DOUBLE_CLICK_PX = 6;
   const NUDGE = 8;
+  /** How soon after a middle click a paste must be the one that Linux adds to it. */
+  const MIDDLE_PASTE_MS = 500;
   /** What a shape has once it is on the board. */
   const FINISHED = { type: 'shape', id: 'draft', z: 0, text: '', from: null, to: null } as const;
 
@@ -45,6 +48,7 @@
   let gesture: Gesture | null = null;
   const pointers = new Map<number, PointerInfo>();
   let lastClick = { time: 0, px: 0, py: 0 };
+  let middleClicked = -Infinity;
 
   const setDraft = (next: Draft | null) => (draft = next);
 
@@ -108,7 +112,10 @@
 
   function onpointerdown(event: PointerEvent) {
     const target = event.target as Element;
-    if (target.closest('[data-interactive]')) return;
+    // The middle button moves the board from anywhere, except out of text that
+    // is being edited, where Linux pastes with it.
+    const middle = event.button === 1;
+    if (middle ? isTyping(target) : target.closest('[data-interactive]')) return;
     const pointer = info(event);
     pointers.set(event.pointerId, pointer);
     stage.setPointerCapture(event.pointerId);
@@ -121,13 +128,12 @@
       return;
     }
     if (pointers.size > 2) return;
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (!middle && document.activeElement instanceof HTMLElement) document.activeElement.blur();
     gesture = begin(event, target, pointer);
   }
 
   function begin(event: PointerEvent, target: Element, pointer: PointerInfo): Gesture | null {
     if (event.button === 1 || spaceHeld || workspace.tool === 'hand') {
-      event.preventDefault();
       panning = true;
       workspace.following = null;
       return panGesture(workspace, pointer);
@@ -300,8 +306,15 @@
     return isTyping(target) || document.querySelector('dialog[open]') !== null;
   }
 
+  /** Keeps the middle button from scrolling what is under it or taking the focus. */
+  function onmousedown(event: MouseEvent) {
+    if (event.button === 1 && !isTyping(event.target)) event.preventDefault();
+  }
+
   function onpaste(event: ClipboardEvent) {
     if (isElsewhere(event.target)) return;
+    // Linux pastes the selected text when the middle button is released.
+    if (performance.now() - middleClicked < MIDDLE_PASTE_MS) return;
     const { x, y } = people.awareness.getLocalState()?.pointer ?? camera.center;
     const files = [...(event.clipboardData?.files ?? [])];
     const text = event.clipboardData?.getData('text/plain') ?? '';
@@ -339,6 +352,8 @@
   } as const;
 
   function onkeydown(event: KeyboardEvent) {
+    // A paste from here on was asked for.
+    middleClicked = -Infinity;
     if (event.key === 'Escape' && !document.querySelector('dialog[open]')) {
       if (workspace.active) {
         const id = workspace.active;
@@ -448,6 +463,9 @@
 <svelte:window
   {onkeydown}
   {onpaste}
+  onmouseupcapture={(event) => {
+    if (event.button === 1) middleClicked = performance.now();
+  }}
   onkeyup={(event) => {
     if (event.key === ' ') spaceHeld = false;
   }}
@@ -463,6 +481,7 @@
   style:background-position="{dots.x}px {dots.y}px"
   aria-label="Board"
   {onpointerdown}
+  {onmousedown}
   {onpointermove}
   onpointerup={(event) => finish(event, 'end')}
   onpointercancel={(event) => finish(event, 'cancel')}
@@ -482,10 +501,10 @@
 
     <svg class="overlay" aria-hidden="true">
       {#each workspace.liveStrokes as [id, stroke] (id)}
-        <path d={strokePath(stroke.points, stroke.size)} fill={stroke.color} />
+        <path d={strokePath(stroke.points, stroke.size)} fill={inkColor(stroke.color)} />
       {/each}
       {#if draft?.kind === 'stroke'}
-        <path d={strokePath(draft.points, draft.size)} fill={draft.color} />
+        <path d={strokePath(draft.points, draft.size)} fill={inkColor(draft.color)} />
       {:else if draft?.kind === 'marquee'}
         <rect
           class="marquee"
@@ -529,16 +548,16 @@
     overflow: clip;
     touch-action: none;
     user-select: none;
-    background-color: var(--stone);
-    background-image: radial-gradient(circle, var(--stone-dot) 1.2px, transparent 1.4px);
+    background-color: var(--canvas);
+    background-image: radial-gradient(circle, var(--canvas-dot) 1px, transparent 1.3px);
   }
 
   .dropping::after {
     content: '';
     position: absolute;
     inset: 8px;
-    border: 3px dashed var(--seta);
-    border-radius: 12px;
+    border: 2px dashed var(--accent);
+    border-radius: 14px;
     pointer-events: none;
   }
 
@@ -564,9 +583,9 @@
   }
 
   .marquee {
-    fill: rgb(179 32 58 / 8%);
-    stroke: var(--seta);
-    stroke-width: 1.5;
+    fill: color-mix(in srgb, var(--accent) 10%, transparent);
+    stroke: var(--accent);
+    stroke-width: 1;
     vector-effect: non-scaling-stroke;
   }
 
@@ -587,13 +606,14 @@
 
   .empty p {
     margin: 0;
-    color: var(--ink-soft);
+    color: var(--text-soft);
   }
 
   .empty p:first-child {
     margin-bottom: 4px;
-    font-size: 1.5rem;
-    font-weight: 650;
-    color: var(--ink);
+    font-size: 1.25rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--text);
   }
 </style>

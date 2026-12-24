@@ -60,11 +60,11 @@
 
 {#if chosen.length > 1}
   {#each chosen as item (item.id)}
-    {@render outline(toScreen(item), 'var(--seta)')}
+    {@render outline(toScreen(item), 'var(--accent)')}
   {/each}
 {/if}
 
-{@render outlineOf(target ? items.get(target) : undefined, 'var(--moss)')}
+{@render outlineOf(target ? items.get(target) : undefined, 'var(--accent)')}
 
 {#if joining}
   {const rect = $derived(toScreen(joining))}
@@ -122,32 +122,34 @@
   }
 
   .outline {
-    outline: 1.5px solid var(--color);
+    /* The colours of people are made for white text on them; as lines they need help in the dark. */
+    outline: 1.5px solid light-dark(var(--color), color-mix(in oklab, var(--color), white 35%));
     outline-offset: 2px;
-    border-radius: 2px;
+    border-radius: 10px;
   }
 
   .joining {
     display: grid;
     place-items: center;
-    border: 3px solid var(--moss);
-    border-radius: 10px;
-    background: rgb(53 107 53 / 22%);
+    border: 2px solid var(--accent);
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
   }
 
   .joining span {
-    padding: 5px 12px;
-    border-radius: 8px;
-    background: var(--moss);
-    color: #fff;
-    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 9px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: 14px;
+    font-weight: 550;
     white-space: nowrap;
   }
 
   .frame {
-    outline: 2px solid var(--seta);
-    outline-offset: 2px;
-    border-radius: 2px;
+    outline: 1.5px solid var(--accent);
+    outline-offset: 3px;
+    border-radius: 10px;
   }
 
   .frame.bare {
@@ -168,14 +170,18 @@
   .branch::after {
     content: '';
     position: absolute;
-    inset: 7px;
-    border: 2px solid var(--seta);
-    border-radius: 50%;
-    background: #fff;
+    inset: 8px;
+    border: 1.5px solid var(--accent);
+    border-radius: 3px;
+    background: var(--surface);
   }
 
   .end {
     cursor: move;
+  }
+
+  .end::after {
+    border-radius: 50%;
   }
 
   .nw {
@@ -206,10 +212,11 @@
   }
 
   .branch::after {
-    inset: 8px;
-    border-color: #fff;
-    background: var(--moss);
-    box-shadow: 0 0 0 1px var(--moss);
+    inset: 9px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 2px var(--canvas);
   }
 
   .top {

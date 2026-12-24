@@ -1,18 +1,23 @@
 <script lang="ts">
   import type { FileItem } from '../lib/board/items';
   import { formatBytes } from '../lib/format';
+  import Icon from '../components/Icon.svelte';
   import AssetGate from './AssetGate.svelte';
   import SaveButton from './SaveButton.svelte';
 
   const { item }: { item: FileItem } = $props();
+  const extension = $derived(/\.([a-z0-9]{1,4})$/i.exec(item.name)?.[1]?.toUpperCase());
 </script>
 
 <AssetGate asset={item.asset} bytes={item.bytes} name={item.name}>
   {#snippet children()}
-    <div class="card">
+    <div class="card file">
+      <span class="kind" aria-hidden="true">
+        {#if extension}{extension}{:else}<Icon name="page" size={18} />{/if}
+      </span>
       <div class="about">
         <strong>{item.name}</strong>
-        <span>{formatBytes(item.bytes)}</span>
+        <span class="size">{formatBytes(item.bytes)}</span>
       </div>
       <SaveButton {item} />
     </div>
@@ -20,16 +25,24 @@
 </AssetGate>
 
 <style>
-  .card {
+  .file {
     display: flex;
     align-items: center;
-    gap: 8px;
-    width: 100%;
-    height: 100%;
-    padding: 0 10px 0 16px;
-    border-radius: 10px;
-    background: var(--tone-paper);
-    box-shadow: 0 1px 3px rgb(23 37 28 / 22%);
+    gap: 12px;
+    padding: 0 10px 0 14px;
+  }
+
+  .kind {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    flex: none;
+    border-radius: 9px;
+    background: var(--accent-tint);
+    font-size: 11.5px;
+    font-weight: 650;
+    color: var(--accent);
   }
 
   .about {
@@ -42,10 +55,12 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-size: 14.5px;
+    font-weight: 550;
   }
 
-  span {
+  .size {
     font-size: 13px;
-    color: var(--ink-soft);
+    color: var(--text-soft);
   }
 </style>

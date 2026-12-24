@@ -156,3 +156,12 @@ test('a damaged invite is explained', async ({ person }) => {
   await expect(ana.page.getByRole('alert')).toContainText('invite');
   ana.problems.length = 0; // The page logs the failure as well.
 });
+
+test('an invite opened before the board is online still works', async ({ person }) => {
+  const [ana, ben] = [await person('Ana'), await person('Ben')];
+  await ana.page.goto('?relay=http://localhost:3341/');
+  await ana.page.getByLabel('Your name').fill('Ana');
+  await ana.page.getByRole('button', { name: 'Start a new board' }).click();
+  await ben.join(await ana.inviteLink());
+  await ana.sees(ben);
+});

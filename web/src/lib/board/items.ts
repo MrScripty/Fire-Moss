@@ -12,6 +12,9 @@ import { MAX_CELL_TEXT, MAX_COLUMNS, MAX_ROWS, parseRef } from '../sheet/grid';
 export const TONES = ['paper', 'moss', 'ember', 'sky', 'sun', 'clear'] as const;
 export type Tone = (typeof TONES)[number];
 
+/** Stored for ink that stands out from the board, whatever the theme. */
+export const PLAIN_INK = '#1c2b21';
+
 /** Shapes that enclose an area. They can be filled and labelled. */
 export const BOXES = ['rectangle', 'pill', 'ellipse', 'diamond', 'cylinder'] as const;
 /** Shapes with two ends, each of which can hold on to another item. */

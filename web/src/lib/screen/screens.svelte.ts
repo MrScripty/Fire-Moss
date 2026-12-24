@@ -10,6 +10,7 @@ import type { Point } from '../canvas/geometry';
 import type { Lane, Links } from '../net/links';
 import { MAX_SCREEN_FRAME } from '../net/protocol';
 import type { Session } from '../net/session';
+import type { Voice } from '../voice/voice.svelte';
 import { FrameGrabber } from './frames';
 
 const WIDTH = 720;
@@ -25,6 +26,35 @@ export type Picture =
   /** An object URL of the newest picture. */
   | { kind: 'frame'; url: string };
 
+/** Options that TypeScript does not know yet. Browsers ignore those they do not have. */
+interface ShareOptions extends DisplayMediaStreamOptions {
+  selfBrowserSurface: 'exclude';
+  systemAudio: 'include';
+  audio: MediaTrackConstraints & { restrictOwnAudio: boolean };
+}
+
+const SHARE: ShareOptions = {
+  video: { frameRate: { ideal: 15, max: 30 } },
+  // Leaves out what this page plays, above all the voices of the others, who
+  // would hear themselves and each other twice.
+  audio: { restrictOwnAudio: true },
+  selfBrowserSurface: 'exclude',
+  systemAudio: 'include',
+};
+
+/**
+ * Whether the shared sound includes what this page plays. The sound of a
+ * browser tab does not. That of the whole computer does, unless the browser
+ * says that it leaves this page out, which Chrome does since version 141.
+ */
+export function repeatsThisPage(stream: MediaStream): boolean {
+  const sound: (MediaTrackSettings & { restrictOwnAudio?: boolean }) | undefined = stream
+    .getAudioTracks()[0]
+    ?.getSettings();
+  if (!sound || sound.restrictOwnAudio === true) return false;
+  return stream.getVideoTracks()[0]?.getSettings().displaySurface !== 'browser';
+}
+
 export function canShareScreen(): boolean {
   return typeof navigator.mediaDevices?.getDisplayMedia === 'function';
 }
@@ -34,6 +64,9 @@ export class Screens {
   sharing = $state<string | null>(null);
   starting = $state(false);
   #mine = $state.raw<MediaStream | null>(null);
+  readonly #repeats = $derived(this.#mine !== null && repeatsThisPage(this.#mine));
+  /** The shared sound waits while it would repeat what people say to each other. */
+  readonly soundHeld = $derived(this.#repeats && this.#talking());
   readonly #streams = new SvelteMap<string, MediaStream>();
   readonly #frames = new SvelteMap<string, string>();
 
@@ -41,18 +74,27 @@ export class Screens {
   #links: Links;
   #people: People;
   #board: Board;
+  #voice: Voice;
   #grabber: FrameGrabber | null = null;
   /** When each peer without a direct link was last sent a picture it has not confirmed. */
   #unconfirmed = new Map<string, number>();
   #frameTimer: ReturnType<typeof setInterval> | undefined;
   #stop: (() => void)[];
 
-  constructor(session: Session, links: Links, people: People, board: Board) {
+  constructor(session: Session, links: Links, people: People, board: Board, voice: Voice) {
     this.#session = session;
     this.#links = links;
     this.#people = people;
     this.#board = board;
+    this.#voice = voice;
     this.#stop = [
+      $effect.root(() => {
+        // Sends the sound, or stops sending it, as people join and leave the voice chat.
+        $effect(() => {
+          void this.soundHeld;
+          this.#reconcile();
+        });
+      }),
       links.on('change', () => this.#reconcile()),
       links.on('track', (peer, lane, track) => this.#receive(peer, lane, track)),
       session.on('peer-down', (peer) => {
@@ -70,6 +112,14 @@ export class Screens {
       }),
     ];
     this.#removeLeftovers();
+  }
+
+  /** Whether someone else can be heard. Muted people can listen to the sound. */
+  #talking(): boolean {
+    return (
+      this.#voice.joined &&
+      [...this.#people.others.values()].some(({ voice }) => voice && !voice.muted)
+    );
   }
 
   /** A share that ended with a crash or a closed tab leaves its item behind. */
@@ -101,10 +151,7 @@ export class Screens {
     if (this.sharing || this.starting) return this.sharing;
     this.starting = true;
     try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: { ideal: 15, max: 30 } },
-        audio: true,
-      });
+      const stream = await navigator.mediaDevices.getDisplayMedia(SHARE);
       const [video] = stream.getVideoTracks();
       if (!video) throw new Error('The browser shared no picture');
       // Sharp text matters more than smooth movement.
@@ -149,7 +196,7 @@ export class Screens {
 
   #reconcile(): void {
     const video = this.#mine?.getVideoTracks()[0] ?? null;
-    const sound = this.#mine?.getAudioTracks()[0] ?? null;
+    const sound = (!this.soundHeld && this.#mine?.getAudioTracks()[0]) || null;
     for (const peer of this.#session.peers) {
       this.#links.setTrack(peer, 'screen', video);
       this.#links.setTrack(peer, 'screen-sound', sound);
