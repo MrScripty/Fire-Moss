@@ -17,6 +17,7 @@ On a board you can:
 - search everything on it, spreadsheet cells, comments and file names included
 - save any file, or all of them at once, to your computer
 - comment on an area of a picture, a moment in a clip, a spot on a 3D model or a cell, and talk it over
+- look at the board as it was earlier, and bring back all of it or only some items
 - play audio and video in step, and turn a 3D model for everyone
 - share your screen, and talk in the built-in voice chat
 - work in a light or a dark theme, on a plain, patterned or slowly moving background
@@ -97,6 +98,11 @@ key.
   what you see yourself: the clip and the model stay as they are for others, until you choose
   **Show everyone**. Comments stay when their item is deleted, and undo does not touch them. Names are what
   people typed, so a comment does not prove who wrote it.
+- **Board history:** while people work, the board is kept every ten minutes, and before someone deletes a lot. The clock
+  in the top bar lists these moments, and there you can save one with a name. Looking at one changes nothing for others.
+  Click items to bring back only those. Bringing back can be undone, and the state before it is kept as well. Automatic
+  moments become fewer with time and go after a month; those with a name stay. Comments, the board's name and its
+  background are not taken back.
 - **Shared sound:** the sound of a whole computer includes the voices of the people talking on the board.
   Chrome and Edge from version 141 leave those out. Where a browser cannot, the shared sound pauses while
   someone else in the voice chat is unmuted. The sound of a single browser tab never has this problem.
@@ -182,7 +188,8 @@ Why it is built this way is recorded in `docs/decisions`:
 [reaching Pumas Library](docs/decisions/0003-reaching-pumas-library.md),
 [who can do what](docs/decisions/0004-who-can-do-what.md),
 [comments](docs/decisions/0006-comments.md),
-[versions of files](docs/decisions/0007-versions-of-files.md) and
+[versions of files](docs/decisions/0007-versions-of-files.md),
+[board history](docs/decisions/0008-board-history.md) and
 [finding your way on a large board](docs/decisions/0009-finding-your-way.md).
 
 ### Publishing
