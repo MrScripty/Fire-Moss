@@ -117,6 +117,7 @@ Open the printed address in two different browsers, or one normal and one privat
 | `npm --prefix web test` | Unit tests |
 | `npm --prefix web run test:bridge` | Tests of the Pumas helper |
 | `npm --prefix web run build && npm --prefix web run test:e2e` | Several real browsers sharing boards through a local relay. Run `npx playwright install chromium firefox` in `web/` first |
+| `FIRE_MOSS_TEST_LANE=1 npm --prefix web run test:e2e` | The same on other ports, to test two copies of the repository at once |
 | `cargo run -p fire-moss-xtask -- hooks` | Optional: has git check formatting on commit, and types and tests on push |
 
 Opening the app with `?relay=http://localhost:3340/` uses only that relay and no public service.

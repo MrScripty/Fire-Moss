@@ -3,6 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { png } from './files';
 import { expect, test, together } from './people';
+import { APP_ORIGIN } from './ports';
 
 /**
  * A stand-in for Pumas Library that, like the real one, turns websites away.
@@ -68,7 +69,7 @@ test.beforeAll(async () => {
     'public/pumas-bridge.py',
     ...['--port', '0'],
     ...['--pumas', `http://127.0.0.1:${port}`],
-    ...['--allow-origin', 'http://localhost:4173'],
+    ...['--allow-origin', APP_ORIGIN],
   ]);
   address = await new Promise((resolve, reject) => {
     helper.stdout!.on('data', (text) => {
@@ -88,7 +89,7 @@ test('what Pumas makes appears on the board for everyone', async ({ person }) =>
   const [ana, ben] = await together(person);
   await ana.page.getByRole('button', { name: 'Generate with Pumas' }).click();
   const panel = ana.page.getByRole('complementary', { name: 'Generate with Pumas' });
-  await expect(panel.getByText('--allow-origin http://localhost:4173')).toBeVisible();
+  await expect(panel.getByText(`--allow-origin ${APP_ORIGIN}`)).toBeVisible();
   await panel.getByText('Address', { exact: true }).click();
   await panel.getByLabel('Address of the helper').fill(address);
   await panel.getByRole('button', { name: 'Connect to Pumas' }).click();

@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { png } from './files';
 import { expect, test, together } from './people';
+import { QUERY } from './ports';
 
 const isSpeaking = /\bspeaking\b/;
 
@@ -137,7 +138,7 @@ test('a saved copy can be opened as a new board', async ({ person }) => {
 
   // Someone who never had the board, so everything must come from the file.
   const ben = await person('Ben');
-  await ben.page.goto('?relay=http://localhost:3341/');
+  await ben.page.goto(QUERY);
   await ben.page.getByLabel('Your name').fill('Ben');
   await ben.page.getByLabel('Saved board').setInputFiles({
     name: 'Keepsake.firemoss',
@@ -150,7 +151,7 @@ test('a saved copy can be opened as a new board', async ({ person }) => {
 
 test('a damaged invite is explained', async ({ person }) => {
   const ana = await person('Ana');
-  await ana.page.goto('?relay=http://localhost:3341/');
+  await ana.page.goto(QUERY);
   await ana.page.getByLabel('Have an invite link?').fill('https://example.org/#board=abc');
   await ana.page.getByRole('button', { name: 'Join the board' }).click();
   await expect(ana.page.getByRole('alert')).toContainText('invite');
@@ -159,7 +160,7 @@ test('a damaged invite is explained', async ({ person }) => {
 
 test('an invite opened before the board is online still works', async ({ person }) => {
   const [ana, ben] = [await person('Ana'), await person('Ben')];
-  await ana.page.goto('?relay=http://localhost:3341/');
+  await ana.page.goto(QUERY);
   await ana.page.getByLabel('Your name').fill('Ana');
   await ana.page.getByRole('button', { name: 'Start a new board' }).click();
   await ben.join(await ana.inviteLink());
