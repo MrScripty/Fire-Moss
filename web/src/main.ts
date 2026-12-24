@@ -1,4 +1,4 @@
-import '@fontsource-variable/bricolage-grotesque/standard.css';
+import '@fontsource-variable/instrument-sans/standard.css';
 import { mount } from 'svelte';
 import './app.css';
 import App from './App.svelte';

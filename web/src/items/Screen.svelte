@@ -48,7 +48,7 @@
   }
 </script>
 
-<div class="screen" bind:this={frame}>
+<div class="card screen" bind:this={frame}>
   {#if picture && !mirrored}
     {#if picture.kind === 'stream'}
       <video
@@ -78,10 +78,18 @@
   {/if}
 
   <div class="bar">
-    <Icon name="screen" size={16} />
-    <span>{mine ? 'Your screen' : `${name ?? 'Someone'}’s screen`}</span>
+    <span class={['live', { on: picture }]}><Icon name="screen" size={16} /></span>
+    <span class="whose">{mine ? 'Your screen' : `${name ?? 'Someone'}’s screen`}</span>
     {#if picture?.kind === 'frame'}
-      <span class="slow">Slower picture, no direct connection</span>
+      <span class="note">Slower picture, no direct connection</span>
+    {:else if mine && screens.soundHeld}
+      <span
+        class="note"
+        role="status"
+        title="Your browser cannot keep voices out of the sound of your computer, so people would hear them twice. Share a browser tab to keep its sound, or use Chrome or Edge 141 or later on Windows."
+      >
+        Sound paused while others talk
+      </span>
     {/if}
     <span class="space"></span>
     {#if mine && picture}
@@ -116,12 +124,6 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-    border-radius: 10px;
-    background: var(--ink);
-    color: var(--lichen);
   }
 
   video,
@@ -130,6 +132,7 @@
     min-height: 0;
     width: 100%;
     object-fit: contain;
+    background: #000;
   }
 
   p {
@@ -138,6 +141,8 @@
     place-content: center;
     margin: 0;
     padding: 16px;
+    background: var(--sunken);
+    color: var(--text-soft);
     text-align: center;
   }
 
@@ -152,9 +157,22 @@
     gap: 8px;
     flex: none;
     height: 38px;
-    padding: 0 6px 0 12px;
+    padding: 0 5px 0 12px;
     font-size: 13.5px;
     white-space: nowrap;
+  }
+
+  .live {
+    display: grid;
+    color: var(--text-soft);
+  }
+
+  .live.on {
+    color: var(--ember);
+  }
+
+  .whose {
+    font-weight: 550;
   }
 
   .bar .icon-button {
@@ -162,14 +180,10 @@
     height: 30px;
   }
 
-  .bar .icon-button:hover {
-    background: rgb(244 247 240 / 18%);
-  }
-
-  .slow {
+  .note {
     overflow: hidden;
     text-overflow: ellipsis;
-    color: var(--stone-dot);
+    color: var(--text-soft);
   }
 
   .space {
@@ -179,10 +193,16 @@
   .stop {
     height: 28px;
     border: 0;
-    border-radius: 7px;
-    padding: 0 12px;
-    background: var(--seta);
-    color: #fff;
-    font-weight: 600;
+    border-radius: 8px;
+    padding: 0 11px;
+    background: var(--ember-tint);
+    color: var(--ember);
+    font-size: 13px;
+    font-weight: 550;
+  }
+
+  .stop:hover {
+    background: var(--ember);
+    color: var(--on-ember);
   }
 </style>

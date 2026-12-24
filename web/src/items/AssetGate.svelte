@@ -41,23 +41,24 @@
     height: 100%;
     padding: 12px;
     overflow: hidden;
-    border: 1.5px dashed var(--stone-dot);
-    border-radius: 8px;
-    background: var(--lichen);
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--radius);
+    background: var(--sunken);
     font-size: 13px;
-    color: var(--ink-soft);
+    color: var(--text-soft);
   }
 
   strong {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--ink);
+    font-weight: 550;
+    color: var(--text);
   }
 
   progress {
     width: 100%;
     height: 6px;
-    accent-color: var(--moss);
+    accent-color: var(--accent);
   }
 </style>

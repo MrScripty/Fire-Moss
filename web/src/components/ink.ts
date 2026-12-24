@@ -1,7 +1,12 @@
-import { TONES } from '../lib/board/items';
+import { PLAIN_INK, TONES } from '../lib/board/items';
+
+/** How to draw a stored colour. */
+export function inkColor(stored: string): string {
+  return stored === PLAIN_INK ? 'var(--plain-ink)' : stored;
+}
 
 export const INKS = [
-  { label: 'Black ink', value: '#1c2b21' },
+  { label: 'Plain ink', value: PLAIN_INK },
   { label: 'Crimson ink', value: '#b3203a' },
   { label: 'Orange ink', value: '#d9731a' },
   { label: 'Green ink', value: '#3f8a3c' },

@@ -116,7 +116,7 @@
   }
 
   li:hover {
-    background: var(--lichen-deep);
+    background: var(--hover);
   }
 
   .about {
@@ -129,16 +129,16 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-weight: 600;
+    font-weight: 550;
   }
 
   .size {
     font-size: 13px;
-    color: var(--ink-soft);
+    color: var(--text-soft);
   }
 
   .problem {
-    color: var(--seta);
+    color: var(--ember);
   }
 
   .actions {

@@ -30,6 +30,7 @@ export class Person {
 
   async inviteLink(): Promise<string> {
     await this.page.getByRole('button', { name: 'Invite' }).click();
+    await expect(this.page.getByRole('button', { name: 'Copy link' })).toBeEnabled();
     const link = await this.page.getByLabel('Invite link').inputValue();
     await this.page.getByRole('button', { name: 'Close' }).click();
     return link;

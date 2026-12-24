@@ -14,6 +14,7 @@ On a board you can:
 - save any file, or all of them at once, to your computer
 - play audio and video in step, and turn a 3D model for everyone
 - share your screen, and talk in the built-in voice chat
+- work in a light or a dark theme
 - generate text, pictures and speech with [Pumas Library](#generating-with-pumas-library) on your own computer
 - see everyone's cursor and selection, and follow someone around
 
@@ -40,7 +41,8 @@ around. Changes made apart are merged when people meet again. Two things follow 
 | Shared screens | A few pictures per second, without sound, for people who cannot be reached directly. Phone browsers can watch but not share |
 | Browsers | Tested in Chromium and Firefox. Safari has not been tried |
 
-Double-click writes a note, the wheel pans, Ctrl+wheel zooms and holding space drags the board. Hover
+Double-click writes a note, the wheel or the middle button pans, Ctrl+wheel zooms and holding space
+drags the board. The theme is under **Board settings**, and only changes what you see yourself. Hover
 over a tool to see its key.
 
 - **Diagrams:** drag from a green dot beside a shape to pull out an arrow. Let go on another item to
@@ -51,6 +53,9 @@ over a tool to see its key.
   `MAX`, `COUNT`, `COUNTA`, `MEDIAN`, `STDEV`, `PRODUCT`), conditions (`IF`, `IFERROR`, `AND`, `OR`,
   `NOT`, `SUMIF`, `COUNTIF`), rounding and maths (`ROUND`, `ROUNDUP`, `ROUNDDOWN`, `INT`, `ABS`, `SQRT`,
   `POWER`, `MOD`, `PI`) and text (`CONCAT`, `LEN`, `UPPER`, `LOWER`, `TRIM`).
+- **Shared sound:** the sound of a whole computer includes the voices of the people talking on the board.
+  Chrome and Edge from version 141 leave those out. Where a browser cannot, the shared sound pauses while
+  someone else in the voice chat is unmuted. The sound of a single browser tab never has this problem.
 
 ## Generating with Pumas Library
 

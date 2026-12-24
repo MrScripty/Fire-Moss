@@ -130,7 +130,7 @@
 
 <AssetGate asset={item.asset} bytes={item.bytes} name={item.name}>
   {#snippet children()}
-    <div class="clip {item.type}">
+    <div class="card clip {item.type}">
       {#if item.type === 'video'}
         <video
           bind:this={media}
@@ -156,6 +156,7 @@
           type="range"
           min="0"
           max={duration || 1}
+          style:--done="{(100 * position) / (duration || 1)}%"
           step="any"
           value={position}
           aria-label="Position in {item.name}"
@@ -163,8 +164,8 @@
           oninput={(event) => scrub(event.currentTarget.valueAsNumber)}
           onchange={(event) => release(event.currentTarget.valueAsNumber)}
         />
-        <SaveButton {item} />
         <span class="time">{formatTime(position)} / {formatTime(duration)}</span>
+        <SaveButton {item} />
       </div>
     </div>
   {/snippet}
@@ -174,12 +175,6 @@
   .clip {
     display: flex;
     flex-direction: column;
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-    border-radius: 10px;
-    background: var(--ink);
-    color: var(--lichen);
   }
 
   .name {
@@ -187,7 +182,8 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-weight: 600;
+    font-size: 14.5px;
+    font-weight: 550;
   }
 
   video {
@@ -204,35 +200,81 @@
     margin-top: auto;
     height: 44px;
     flex: none;
-    padding: 0 12px 0 8px;
+    padding: 0 6px 0 8px;
     cursor: default;
   }
 
   .audio .controls {
-    margin-bottom: 6px;
+    margin-bottom: 4px;
+    padding-left: 12px;
   }
 
   .play {
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
+    width: 30px;
+    height: 30px;
     flex: none;
     border: 0;
     border-radius: 50%;
-    background: var(--seta);
-    color: #fff;
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  .play:hover {
+    background: var(--accent-strong);
+  }
+
+  .play :global(path) {
+    fill: currentColor;
   }
 
   input {
+    --track: linear-gradient(to right, var(--accent) var(--done), var(--line-strong) var(--done));
     flex: 1;
     min-width: 0;
-    accent-color: var(--tone-moss);
+    height: 20px;
+    margin: 0;
+    appearance: none;
+    border-radius: 6px;
+    background: none;
+    cursor: pointer;
+  }
+
+  /* Browsers drop a rule that names a part they do not know, so each has its own. */
+  input::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 2px;
+    background: var(--track);
+  }
+
+  input::-moz-range-track {
+    height: 4px;
+    border-radius: 2px;
+    background: var(--track);
+  }
+
+  input::-webkit-slider-thumb {
+    width: 12px;
+    height: 12px;
+    margin-top: -4px;
+    appearance: none;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  input::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--accent);
   }
 
   .time {
     flex: none;
-    font-size: 13px;
+    font-size: 12.5px;
     font-variant-numeric: tabular-nums;
+    color: var(--text-soft);
   }
 </style>

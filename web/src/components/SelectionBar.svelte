@@ -232,16 +232,17 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    height: 38px;
+    height: 36px;
     border: 0;
-    border-radius: 8px;
+    border-radius: 9px;
     padding: 0 11px 0 8px;
     background: none;
-    font-weight: 600;
+    font-size: 14px;
+    font-weight: 550;
     white-space: nowrap;
   }
 
   .wide:hover {
-    background: var(--lichen-deep);
+    background: var(--hover);
   }
 </style>

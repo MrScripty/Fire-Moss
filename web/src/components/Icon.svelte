@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  /** 24 by 24 outlines, drawn with a 1.8 stroke. */
+  /** 24 by 24 outlines, drawn with a 1.6 stroke. */
   const PATHS = {
     select: 'M5 3l6.5 17 2.3-7.2L21 10.5z',
     hand: 'M8 12V5.5a1.5 1.5 0 013 0V11m0-1V4a1.5 1.5 0 013 0v7m0-5a1.5 1.5 0 013 0v7m0-4a1.5 1.5 0 013 0v5c0 4.4-2.6 7-6.5 7-3 0-4.6-1.4-6-4L4.3 13.6a1.5 1.5 0 012.5-1.6L8 13.5',
@@ -17,6 +17,7 @@
     fullscreen: 'M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5',
     sound: 'M4 9.5v5h3.5L12 19V5L7.5 9.5zM15.5 9a4 4 0 010 6M18 6.5a8 8 0 010 11',
     'sound-off': 'M4 9.5v5h3.5L12 19V5L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5',
+    page: 'M6 3.5h8L18.5 8v12.5H6zM14 3.5V8h4.5',
     folder: 'M3 6h6l2 2.5h10V19H3z',
     sparkle: 'M11 4l1.8 5.2L18 11l-5.2 1.8L11 18l-1.8-5.2L4 11l5.2-1.8zM18.5 15.5v5M16 18h5',
     previous: 'M14.5 5l-7 7 7 7',
@@ -42,14 +43,14 @@
     ellipse: 'M12 5.5c5 0 9 2.9 9 6.5s-4 6.5-9 6.5-9-2.9-9-6.5 4-6.5 9-6.5z',
     line: 'M4 20L20 4',
     arrow: 'M4 20L20 4M10 4h10v10',
-    file: 'M12 16V4M7 9l5-5 5 5M4 16v4h16v-4',
+    file: 'M12 15V4M7.5 8.5L12 4l4.5 4.5M4.5 15.5V19h15v-3.5',
     undo: 'M8 5L4 9l4 4M4 9h10a6 6 0 010 12H9',
     redo: 'M16 5l4 4-4 4M20 9H10a6 6 0 000 12h5',
     trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
     copy: 'M8 8h12v12H8zM16 8V4H4v12h4',
     front: 'M12 20V8M7 13l5-5 5 5M5 4h14',
     back: 'M12 4v12M7 11l5 5 5-5M5 20h14',
-    download: 'M12 4v12M7 11l5 5 5-5M4 20h16',
+    download: 'M12 4v11M7.5 10.5L12 15l4.5-4.5M4.5 15.5V19h15v-3.5',
     mic: 'M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM5 11a7 7 0 0014 0M12 18v3',
     'mic-off':
       'M9 9V6a3 3 0 016 0v5M15 14.5a3 3 0 01-6-2.5M5 11a7 7 0 0011.5 5.4M19 11a7 7 0 01-.6 2.8M12 18v3M4 4l16 16',
@@ -61,6 +62,10 @@
     plus: 'M12 5v14M5 12h14',
     minus: 'M5 12h14',
     close: 'M6 6l12 12M18 6L6 18',
+    system: 'M3.5 5h17v11h-17zM9 20h6M12 16v4',
+    light:
+      'M12 16a4 4 0 100-8 4 4 0 000 8zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4',
+    dark: 'M20 14.2A8.3 8.3 0 019.8 4 8.3 8.3 0 1020 14.2z',
     play: 'M7 4.5v15l12-7.5z',
     pause: 'M8 5v14M16 5v14',
     cube: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9',
@@ -79,7 +84,7 @@
   viewBox="0 0 24 24"
   fill="none"
   stroke="currentColor"
-  stroke-width="1.8"
+  stroke-width="1.6"
   stroke-linecap="round"
   stroke-linejoin="round"
   aria-hidden="true"

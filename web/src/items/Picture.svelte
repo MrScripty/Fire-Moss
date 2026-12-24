@@ -24,10 +24,11 @@
     display: block;
     width: 100%;
     height: 100%;
-    border-radius: 3px;
+    border-radius: 8px;
   }
 
   .whole {
+    border-radius: 0;
     object-fit: contain;
   }
 </style>

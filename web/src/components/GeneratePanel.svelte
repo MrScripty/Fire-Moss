@@ -178,10 +178,10 @@
     </form>
   {:else}
     <form onsubmit={generate}>
-      <fieldset disabled={pumas.working !== null}>
+      <fieldset class="segments" disabled={pumas.working !== null}>
         <legend class="visually-hidden">What to make</legend>
         {#each KINDS as entry (entry.work)}
-          <label class="kind">
+          <label>
             <input type="radio" name="work" value={entry.work} bind:group={work} />
             {entry.name}
           </label>
@@ -261,7 +261,8 @@
 
   h2 {
     margin: 0;
-    font-size: 1.15rem;
+    font-size: 1.05rem;
+    font-weight: 600;
   }
 
   form {
@@ -281,7 +282,7 @@
   }
 
   a {
-    color: var(--seta-deep);
+    color: var(--accent);
   }
 
   code {
@@ -289,7 +290,7 @@
     margin-top: 4px;
     padding: 6px 8px;
     border-radius: 6px;
-    background: var(--lichen-deep);
+    background: var(--hover);
     font-size: 12.5px;
     overflow-wrap: anywhere;
     user-select: all;
@@ -297,52 +298,11 @@
 
   summary {
     cursor: pointer;
-    font-weight: 600;
+    font-size: 14px;
+    font-weight: 550;
   }
 
-  fieldset {
-    display: flex;
-    gap: 4px;
-    margin: 0;
-    padding: 4px;
-    border: 0;
-    border-radius: 10px;
-    background: var(--lichen-deep);
-  }
-
-  .kind {
-    flex: 1;
-    padding: 6px;
-    border-radius: 7px;
-    text-align: center;
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .kind input {
-    position: absolute;
-    opacity: 0;
-  }
-
-  .kind:has(:checked) {
-    background: var(--ink);
-    color: var(--lichen);
-  }
-
-  .kind:has(:focus-visible) {
-    outline: 2px solid var(--seta);
-    outline-offset: 2px;
-  }
-
-  textarea,
-  select {
-    width: 100%;
-    border: 1.5px solid var(--edge);
-    border-radius: 8px;
-    padding: 8px 10px;
-    background: #fff;
-    color: inherit;
-    font: inherit;
+  textarea {
     resize: vertical;
   }
 
@@ -360,12 +320,12 @@
   }
 
   .problem {
-    color: var(--seta);
+    color: var(--ember);
   }
 
   .fine {
     font-size: 13px;
-    color: var(--ink-soft);
+    color: var(--text-soft);
   }
 
   @media (max-width: 640px) {

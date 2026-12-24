@@ -32,6 +32,16 @@ a WebRTC track. All tracks are agreed on in the first offer, so that starting to
 Members without a direct connection get JPEG pictures over iroh, each sent after the last was confirmed,
 which adapts to slow relays. The item is not part of the undo history, and goes away with the sharing.
 
+**Shared sound must not repeat voices.** The sound of a whole computer includes what Fire Moss itself
+plays, so everyone would hear each other twice. We ask the browser to leave this page out
+(`restrictOwnAudio`, Chrome 141). Without that, and unless a single tab is shared, the sound is held back
+while someone else in the voice chat is unmuted. Subtracting the voices ourselves would need an echo
+canceller, for browsers that update themselves anyway.
+
+**Colours are stored by meaning.** A note stores the name of its background, and `app.css` decides how that
+looks in each theme. Ink is stored as a colour, except that the one darkest ink stands for "readable on the
+board" and is drawn light in the dark theme.
+
 ## Consequences
 
 - People still running a version from before this decision do not see galleries, screens or new shapes,

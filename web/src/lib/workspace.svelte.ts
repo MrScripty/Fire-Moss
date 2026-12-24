@@ -8,7 +8,7 @@ import { itemFromFile } from './assets/import';
 import { AssetLibrary } from './assets/library.svelte';
 import { readBackup, writeBackup, type Backup } from './backup';
 import { Board, byStacking, galleryKind } from './board/board';
-import type { Item, Route, ShapeKind, Tone } from './board/items';
+import { PLAIN_INK, type Item, type Route, type ShapeKind, type Tone } from './board/items';
 import { People, makeUser } from './board/presence.svelte';
 import { syncDocument } from './board/sync';
 import { BoardView } from './board/view';
@@ -59,7 +59,7 @@ export class Workspace {
   readonly notices = $state<Notice[]>([]);
 
   tool = $state<Tool>('select');
-  inkColor = $state('#1c2b21');
+  inkColor = $state<string>(PLAIN_INK);
   inkSize = $state(5);
   /** Applied to the next shape, like the ink. */
   fill = $state<Tone>('clear');
@@ -140,7 +140,7 @@ export class Workspace {
     const assets = new AssetLibrary(db, session, links);
     const voice = new Voice(session, links, people);
     const stopSync = syncDocument(doc, session);
-    const screens = new Screens(session, links, people, board);
+    const screens = new Screens(session, links, people, board, voice);
     const stopSharing = () => screens.stop();
     window.addEventListener('pagehide', stopSharing);
     const owned = [

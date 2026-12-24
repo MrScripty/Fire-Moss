@@ -11,6 +11,7 @@
   } from '../lib/storage';
   import Icon from './Icon.svelte';
   import Moss from './Moss.svelte';
+  import ThemePicker from './ThemePicker.svelte';
 
   export type Request =
     { kind: 'create' } | { kind: 'join'; invite: string } | { kind: 'restore'; file: File };
@@ -150,6 +151,7 @@
       />
     {/if}
   </main>
+  <div class="theme"><ThemePicker /></div>
   <div class="moss"><Moss /></div>
 </div>
 
@@ -166,31 +168,32 @@
     position: relative;
     z-index: 1;
     max-width: 640px;
-    padding: clamp(28px, 8vh, 88px) 24px 32px clamp(24px, 9vw, 140px);
+    padding: clamp(28px, 11vh, 120px) 24px 32px clamp(24px, 9vw, 140px);
     box-sizing: content-box;
   }
 
   h1 {
     margin: 0;
-    font-size: clamp(3.4rem, 9vw, 6.4rem);
-    font-weight: 780;
-    font-stretch: 78%;
-    line-height: 0.92;
-    letter-spacing: -0.01em;
-    color: var(--seta);
+    font-size: clamp(2.8rem, 6vw, 4.4rem);
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.035em;
   }
 
   .lead {
-    max-width: 34em;
-    margin: 20px 0 32px;
-    font-size: 1.2rem;
-    line-height: 1.45;
+    max-width: 33em;
+    margin: 18px 0 34px;
+    font-size: 1.12rem;
+    line-height: 1.5;
+    color: var(--text-soft);
   }
 
   .error {
     padding: 10px 14px;
-    border-left: 4px solid var(--seta);
-    background: var(--lichen);
+    border: 1px solid var(--tone-ember-edge);
+    border-radius: 9px;
+    background: var(--ember-tint);
+    color: var(--ember);
   }
 
   form {
@@ -209,20 +212,27 @@
 
   form input {
     height: 42px;
+    background: var(--surface);
   }
 
   .link {
     border: 0;
     padding: 4px 0;
     background: none;
-    font-weight: 600;
+    font-size: 14px;
+    font-weight: 550;
+    color: var(--accent);
+  }
+
+  .link:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
 
   h2 {
     margin: 28px 0 8px;
-    font-size: 1rem;
+    font-size: 14px;
+    font-weight: 550;
   }
 
   ul {
@@ -237,7 +247,7 @@
   li {
     display: flex;
     align-items: center;
-    border-top: 1px solid var(--stone-dot);
+    border-top: 1px solid var(--line);
   }
 
   .board {
@@ -266,12 +276,30 @@
   .board span {
     flex: none;
     font-size: 14px;
-    color: var(--ink-soft);
+    color: var(--text-soft);
+  }
+
+  .theme {
+    position: absolute;
+    z-index: 1;
+    right: 20px;
+    top: 16px;
+  }
+
+  .theme :global(legend) {
+    position: absolute;
+    clip-path: inset(50%);
   }
 
   .moss {
-    height: clamp(170px, 34vh, 400px);
+    height: clamp(170px, 36vh, 420px);
     pointer-events: none;
+  }
+
+  @media (max-width: 760px) {
+    main {
+      padding-top: 84px;
+    }
   }
 
   @media (max-width: 560px) {

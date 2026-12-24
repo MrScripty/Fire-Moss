@@ -13,6 +13,7 @@
   const { item }: { item: GalleryItem } = $props();
   const workspace = getWorkspace();
   const { board } = workspace;
+  /** Height of the strip below the picture. */
   const BAR = 40;
 
   const listed = $derived(item.kind === 'audio' || item.kind === 'file');
@@ -36,6 +37,15 @@
     if (next) board.turnTo(item.id, next.id);
   }
 
+  /** Keeps the current one in sight when there are more than fit. */
+  function keepInView(chosen: boolean) {
+    return (element: HTMLElement) => {
+      const strip = element.parentElement;
+      if (!chosen || !strip) return;
+      strip.scrollLeft = element.offsetLeft - (strip.clientWidth - element.offsetWidth) / 2;
+    };
+  }
+
   function takeOut(member: FileLike) {
     board.checkpoint();
     workspace.select(board.takeOut(item.id, [member.id]));
@@ -55,7 +65,7 @@
   </button>
 {/snippet}
 
-<div class="gallery {item.kind}">
+<div class={['card gallery', { chosen: workspace.selection.has(item.id) }]}>
   {#if listed}
     <ul {@attach ownScroll(workspace.selection.has(item.id))}>
       {#each item.members as member (member.id)}
@@ -82,28 +92,41 @@
           <Model item={{ ...current, ...place }} />
         {/if}
       {/key}
+      {#each [{ name: 'Previous', by: -1, icon: 'previous' }, { name: 'Next', by: 1, icon: 'next' }] as const as { name, by, icon } (name)}
+        <button
+          class="turn {icon}"
+          data-interactive
+          aria-label={name}
+          title={name}
+          onclick={() => turn(by)}
+        >
+          <Icon name={icon} size={18} />
+        </button>
+      {/each}
     </div>
     <div class="bar">
-      <button
-        class="icon-button"
-        data-interactive
-        aria-label="Previous"
-        title="Previous"
-        onclick={() => turn(-1)}
-      >
-        <Icon name="previous" size={18} />
-      </button>
-      <span class="count" role="status">{index + 1} of {item.members.length}</span>
-      <button
-        class="icon-button"
-        data-interactive
-        aria-label="Next"
-        title="Next"
-        onclick={() => turn(1)}
-      >
-        <Icon name="next" size={18} />
-      </button>
-      <span class="name">{current.name}</span>
+      <div class="strip" data-interactive>
+        {#each item.members as member, place (member.id)}
+          {const url = $derived(
+            member.type === 'image' && workspace.assets.states.get(member.asset)?.status === 'ready'
+              ? workspace.assets.url(member.asset, member.mime)
+              : null,
+          )}
+          <button
+            class={['thumb', { picture: url }]}
+            aria-label="Show {member.name}, {place + 1} of {item.members.length}"
+            title={member.name}
+            aria-current={member.id === current.id}
+            onclick={() => board.turnTo(item.id, member.id)}
+            {@attach keepInView(member.id === current.id)}
+          >
+            {#if url}<img src={url} alt="" draggable="false" />{:else}{place + 1}{/if}
+          </button>
+        {/each}
+      </div>
+      <span class="visually-hidden" role="status">
+        {index + 1} of {item.members.length}, {current.name}
+      </span>
       {#if current.type !== 'video'}<SaveButton item={current} />{/if}
       {@render takeOutButton(current)}
     </div>
@@ -114,17 +137,59 @@
   .gallery {
     display: flex;
     flex-direction: column;
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-    border-radius: 10px;
-    background: var(--lichen);
-    box-shadow: 0 1px 3px rgb(23 37 28 / 26%);
   }
 
   .shown {
+    position: relative;
     flex: none;
-    background: var(--lichen-deep);
+    background: var(--sunken);
+  }
+
+  /* What a gallery holds has no edge of its own. */
+  .gallery :global(.card) {
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .turn {
+    position: absolute;
+    top: 50%;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    margin-top: -18px;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: var(--surface);
+    box-shadow: var(--card-shadow);
+    opacity: 0;
+    transition: opacity 120ms;
+  }
+
+  .turn:hover {
+    background: var(--hover);
+  }
+
+  .turn.previous {
+    left: 10px;
+  }
+
+  .turn.next {
+    right: 10px;
+  }
+
+  .gallery:is(:hover, :focus-within, .chosen) .turn {
+    opacity: 1;
+  }
+
+  /* Without a pointer that hovers there is no other hint that there is more. */
+  @media (hover: none) {
+    .turn {
+      opacity: 1;
+    }
   }
 
   .bar {
@@ -134,36 +199,74 @@
     flex: 1;
     min-height: 0;
     padding: 0 4px;
+    border-top: 1px solid var(--line);
+  }
+
+  .strip {
+    position: relative;
+    display: flex;
+    flex: 1;
+    gap: 5px;
+    min-width: 0;
+    padding: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .thumb {
+    flex: none;
+    min-width: 28px;
+    height: 26px;
+    border: 0;
+    border-radius: 6px;
+    padding: 0;
+    overflow: hidden;
+    background: var(--hover);
+    font-size: 12.5px;
+    font-weight: 550;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-soft);
+  }
+
+  .thumb img {
+    display: block;
+    width: 34px;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.62;
+    transition: opacity 120ms;
+  }
+
+  .thumb:hover {
+    color: var(--text);
+  }
+
+  .thumb:is(:hover, [aria-current='true']) img {
+    opacity: 1;
+  }
+
+  .thumb[aria-current='true'] {
+    background: var(--accent-tint);
+    color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent);
   }
 
   .icon-button {
-    width: 32px;
-    height: 32px;
+    color: var(--text-soft);
+    width: 30px;
+    height: 30px;
     flex: none;
   }
 
-  .count {
-    flex: none;
-    font-size: 13px;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .name {
-    flex: 1;
-    min-width: 0;
-    padding-left: 8px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 13px;
-    color: var(--ink-soft);
+  .icon-button:hover {
+    color: var(--text);
   }
 
   ul {
     flex: 1;
     min-height: 0;
     margin: 0;
-    padding: 8px 4px 0 8px;
+    padding: 0;
     overflow-y: auto;
     scrollbar-width: thin;
     list-style: none;
@@ -172,13 +275,16 @@
   li {
     display: flex;
     align-items: center;
-    gap: 2px;
     height: 64px;
-    margin-bottom: 8px;
+    padding-right: 6px;
+  }
+
+  li + li {
+    border-top: 1px solid var(--line);
   }
 
   li.audio {
-    height: 92px;
+    height: 84px;
   }
 
   .entry {

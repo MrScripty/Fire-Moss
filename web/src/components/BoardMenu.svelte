@@ -5,6 +5,8 @@
   import { fileName, saveBlob } from '../lib/save';
   import { saveProfile } from '../lib/storage';
   import { messageOf } from '../lib/workspace.svelte';
+  import { theme } from '../lib/theme.svelte';
+  import ThemePicker from './ThemePicker.svelte';
 
   const workspace = getWorkspace();
   let dialog: HTMLDialogElement;
@@ -13,11 +15,14 @@
   let relay = $state('');
   let relayError = $state('');
   let saving = $state(false);
+  /** The theme changes at once, to be seen, and back if the changes are not saved. */
+  let themeBefore = theme.current;
 
   export function open() {
     ({ name, color } = workspace.profile);
     relay = savedRelayUrl();
     relayError = '';
+    themeBefore = theme.current;
     dialog.showModal();
   }
 
@@ -33,6 +38,7 @@
     const profile = { name: name.trim() || workspace.profile.name, color };
     saveProfile(profile);
     workspace.setProfile(profile);
+    themeBefore = theme.current;
     dialog.close();
     if (savedRelayUrl() !== previous) {
       workspace.notify('Reload the page to connect through the new relay');
@@ -55,7 +61,12 @@
   }
 </script>
 
-<dialog bind:this={dialog} class="panel" aria-labelledby="menu-title">
+<dialog
+  bind:this={dialog}
+  class="panel"
+  aria-labelledby="menu-title"
+  onclose={() => (theme.current = themeBefore)}
+>
   <form onsubmit={save}>
     <h2 id="menu-title">Board settings</h2>
 
@@ -63,7 +74,7 @@
       <span>Your name</span>
       <input bind:value={name} maxlength="40" autocomplete="nickname" />
     </label>
-    <fieldset>
+    <fieldset class="colors">
       <legend>Your colour</legend>
       {#each COLORS as option, index (option)}
         <label class="swatch" style:background={option}>
@@ -72,6 +83,8 @@
         </label>
       {/each}
     </fieldset>
+
+    <ThemePicker />
 
     <div class="field">
       <span>Backup</span>
@@ -125,7 +138,7 @@
     justify-self: start;
   }
 
-  fieldset {
+  .colors {
     display: flex;
     gap: 8px;
     margin: 0;
@@ -135,12 +148,11 @@
 
   legend {
     margin-bottom: 6px;
-    font-weight: 600;
   }
 
   .swatch {
-    width: 32px;
-    height: 32px;
+    width: 30px;
+    height: 30px;
     border-radius: 50%;
     cursor: pointer;
   }
@@ -152,17 +164,18 @@
 
   .swatch:has(:checked) {
     box-shadow:
-      0 0 0 3px var(--lichen),
-      0 0 0 5px var(--ink);
+      0 0 0 2px var(--surface),
+      0 0 0 4px var(--text);
   }
 
   .swatch:has(:focus-visible) {
-    outline: 2px solid var(--seta);
+    outline: 2px solid var(--accent);
     outline-offset: 6px;
   }
 
   summary {
-    font-weight: 600;
+    font-size: 14px;
+    font-weight: 550;
     cursor: pointer;
   }
 
@@ -171,7 +184,7 @@
   }
 
   .error {
-    color: var(--seta);
+    color: var(--ember);
   }
 
   .actions {

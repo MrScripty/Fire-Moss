@@ -76,6 +76,6 @@
     max-height: none;
     padding-inline: 6px !important;
     border-radius: 4px;
-    background: var(--stone);
+    background: var(--canvas);
   }
 </style>

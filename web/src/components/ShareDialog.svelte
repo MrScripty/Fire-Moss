@@ -4,12 +4,17 @@
 
   const workspace = getWorkspace();
   let dialog: HTMLDialogElement;
-  let link = $state('');
+  let shown = $state(false);
+  /** Has our address only once we are online, so it is made again then. */
+  const link = $derived.by(() => {
+    void workspace.online;
+    return shown ? boardUrl(workspace.session.invite()) : '';
+  });
   let copied = $state(false);
 
   export function open() {
     copied = false;
-    link = boardUrl(workspace.session.invite());
+    shown = true;
     dialog.showModal();
   }
 
@@ -23,7 +28,12 @@
   }
 </script>
 
-<dialog bind:this={dialog} class="panel" aria-labelledby="share-title">
+<dialog
+  bind:this={dialog}
+  class="panel"
+  aria-labelledby="share-title"
+  onclose={() => (shown = false)}
+>
   <h2 id="share-title">Invite people</h2>
   <p>
     Anyone with this link can open and edit the board. Someone who has it open needs to be online
@@ -34,7 +44,9 @@
     <input readonly value={link} onfocus={(event) => event.currentTarget.select()} />
   </label>
   <div class="actions">
-    <button class="button primary" onclick={copy}>{copied ? 'Link copied' : 'Copy link'}</button>
+    <button class="button primary" disabled={!workspace.online} onclick={copy}>
+      {#if !workspace.online}Connecting{:else}{copied ? 'Link copied' : 'Copy link'}{/if}
+    </button>
     <button class="button" onclick={() => dialog.close()}>Close</button>
   </div>
 </dialog>

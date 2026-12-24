@@ -7,7 +7,7 @@
 
 <div class="notices" role="log" aria-label="Messages">
   {#each workspace.notices as notice (notice.id)}
-    <div class="notice {notice.tone}">
+    <div class="panel notice {notice.tone}">
       {notice.text}
       <button class="icon-button" aria-label="Dismiss" onclick={() => workspace.dismiss(notice.id)}>
         <Icon name="close" size={16} />
@@ -33,14 +33,13 @@
     align-items: center;
     gap: 8px;
     padding: 6px 6px 6px 16px;
-    border-radius: 10px;
-    background: var(--ink);
-    color: var(--lichen);
-    box-shadow: var(--lift);
+    font-size: 14px;
   }
 
   .error {
-    background: var(--seta-deep);
+    border-color: var(--tone-ember-edge);
+    background: var(--ember-tint);
+    color: var(--ember);
   }
 
   .icon-button {
@@ -48,9 +47,5 @@
     width: 30px;
     height: 30px;
     margin-left: auto;
-  }
-
-  .icon-button:hover {
-    background: rgb(255 255 255 / 15%);
   }
 </style>

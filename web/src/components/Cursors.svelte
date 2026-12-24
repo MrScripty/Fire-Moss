@@ -43,12 +43,12 @@
     position: absolute;
     left: 15px;
     top: 17px;
-    padding: 1px 8px 2px;
-    border-radius: 3px 10px 10px;
+    padding: 2px 8px;
+    border-radius: 4px 9px 9px;
     background: var(--color);
     color: #fff;
     font-size: 12.5px;
-    font-weight: 600;
+    font-weight: 550;
     white-space: nowrap;
   }
 </style>

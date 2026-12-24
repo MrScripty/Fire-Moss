@@ -560,7 +560,7 @@ export function addNote(
   workspace.board.checkpoint();
   const id = workspace.board.add({
     type: 'note',
-    tone: view === 'sheet' ? 'paper' : 'sun',
+    tone: 'paper',
     text: '',
     view,
     ...NEW_SHEET,

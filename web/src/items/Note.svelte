@@ -82,9 +82,9 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
-    border-radius: 4px;
+    border-radius: var(--radius);
     font-size: 16px;
-    line-height: 1.45;
+    line-height: 1.5;
   }
 
   .text {
@@ -108,7 +108,8 @@
   .text :global(:is(h1, h2, h3, h4, h5, h6)) {
     margin: 0.7em 0 0.3em;
     line-height: 1.2;
-    font-weight: 700;
+    font-weight: 600;
+    letter-spacing: -0.01em;
   }
 
   .text :global(h1) {
@@ -145,17 +146,19 @@
     height: 16px;
     margin: 0 7px 0 -23px;
     vertical-align: -2px;
-    accent-color: var(--moss);
+    accent-color: var(--accent);
     cursor: pointer;
   }
 
   .text :global(a) {
-    color: var(--seta-deep);
+    color: var(--accent);
+    text-underline-offset: 2px;
   }
 
   .text :global(blockquote) {
     padding-left: 12px;
-    border-left: 3px solid rgb(23 37 28 / 25%);
+    border-left: 2px solid var(--rim);
+    color: var(--text-soft);
   }
 
   .text :global(:is(code, pre)) {
@@ -166,13 +169,13 @@
   .text :global(code) {
     padding: 1px 4px;
     border-radius: 4px;
-    background: rgb(23 37 28 / 9%);
+    background: color-mix(in srgb, currentColor 8%, transparent);
   }
 
   .text :global(pre) {
     padding: 8px 10px;
-    border-radius: 6px;
-    background: rgb(23 37 28 / 9%);
+    border-radius: 8px;
+    background: color-mix(in srgb, currentColor 8%, transparent);
     white-space: pre-wrap;
   }
 
@@ -187,36 +190,49 @@
 
   .text :global(:is(th, td)) {
     padding: 3px 9px;
-    border: 1px solid rgb(23 37 28 / 25%);
+    border: 1px solid var(--rim);
     text-align: left;
   }
 
   .text :global(hr) {
     border: 0;
-    border-top: 1.5px solid rgb(23 37 28 / 25%);
+    border-top: 1px solid var(--rim);
   }
 
   .empty {
-    color: var(--ink-soft);
+    color: var(--text-soft);
   }
 
   .paper {
-    background: var(--tone-paper);
+    --fill: var(--tone-paper);
+    --rim: var(--tone-paper-edge);
   }
   .moss {
-    background: var(--tone-moss);
+    --fill: var(--tone-moss);
+    --rim: var(--tone-moss-edge);
   }
   .ember {
-    background: var(--tone-ember);
+    --fill: var(--tone-ember);
+    --rim: var(--tone-ember-edge);
   }
   .sky {
-    background: var(--tone-sky);
+    --fill: var(--tone-sky);
+    --rim: var(--tone-sky-edge);
   }
   .sun {
-    background: var(--tone-sun);
+    --fill: var(--tone-sun);
+    --rim: var(--tone-sun-edge);
   }
 
+  /* Drawn as a shadow, so that the edge takes no room from the text. */
   .note:not(.clear) {
-    box-shadow: 0 1px 3px rgb(23 37 28 / 22%);
+    background: var(--fill);
+    box-shadow:
+      inset 0 0 0 1px var(--rim),
+      var(--card-shadow);
+  }
+
+  .clear {
+    --rim: var(--line-strong);
   }
 </style>

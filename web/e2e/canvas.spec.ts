@@ -162,3 +162,36 @@ test('files can be saved one at a time or all together', async ({ person }) => {
   expect(zip.includes(a.buffer) && zip.includes(b.buffer)).toBe(true);
   expect(zip.includes('same (2).png')).toBe(true);
 });
+
+test('the middle button moves the board and never adds anything', async ({ person }) => {
+  const ana = await person('Ana');
+  await ana.startBoard();
+  await ana.addFiles({ name: 'plan.pdf', mimeType: 'application/pdf', buffer: Buffer.from('x') });
+  const file = ana.page.getByRole('group', { name: 'File plan.pdf' });
+  const before = (await file.boundingBox())!;
+
+  // Starting on a button inside an item, which the left button would press.
+  const button = (await file.getByRole('button', { name: 'Save plan.pdf' }).boundingBox())!;
+  const from = [button.x + button.width / 2, button.y + button.height / 2] as const;
+  await ana.page.mouse.move(...from);
+  await ana.page.mouse.down({ button: 'middle' });
+  await ana.page.mouse.move(from[0] - 120, from[1] + 70, { steps: 4 });
+  await ana.page.mouse.up({ button: 'middle' });
+  const paste = () =>
+    ana.page.evaluate(() => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', 'selected somewhere');
+      document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true }));
+    });
+  // Linux pastes the selected text when the middle button is released.
+  await paste();
+  const after = (await file.boundingBox())!;
+  expect(after.x - before.x).toBeCloseTo(-120, 0);
+  expect(after.y - before.y).toBeCloseTo(70, 0);
+  await expect(ana.page.locator('[data-item]')).toHaveCount(1);
+
+  // Pasting with the keyboard right after still works.
+  await ana.page.keyboard.press('Control');
+  await paste();
+  await expect(ana.page.getByRole('group', { name: 'Note: selected somewhere' })).toBeVisible();
+});
