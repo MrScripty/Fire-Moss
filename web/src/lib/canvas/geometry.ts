@@ -31,6 +31,11 @@ export function contains(rect: Rect, { x, y }: Point): boolean {
   return x >= rect.x && y >= rect.y && x <= rect.x + rect.w && y <= rect.y + rect.h;
 }
 
+/** Whether `inner` lies in `outer` completely. */
+export function encloses(outer: Rect, inner: Rect): boolean {
+  return contains(outer, inner) && contains(outer, { x: inner.x + inner.w, y: inner.y + inner.h });
+}
+
 /** How much of the smaller rectangle lies on the other, from 0 to 1. */
 export function coverage(a: Rect, b: Rect): number {
   const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);

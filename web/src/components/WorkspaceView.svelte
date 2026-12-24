@@ -1,6 +1,7 @@
 <script lang="ts">
   import { setWorkspace } from '../lib/context';
   import type { Workspace } from '../lib/workspace.svelte';
+  import Arrival from './Arrival.svelte';
   import CommentsPanel from './comments/CommentsPanel.svelte';
   import Invitation from './comments/Invitation.svelte';
   import GeneratePanel from './GeneratePanel.svelte';
@@ -28,6 +29,7 @@
 </svelte:head>
 
 <Stage />
+<Arrival />
 <TopBar onLeave={props.onLeave} />
 <Toolbar
   {generating}

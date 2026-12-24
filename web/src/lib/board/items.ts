@@ -53,6 +53,7 @@ export const VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/ogg'] as const;
 
 export const MAX_ASSET_BYTES = 100 * 1024 * 1024;
 export const MIN_SIZE = 16;
+export const MAX_AREA_TITLE = 120;
 /** x, y and pressure for each of up to 20,000 points. */
 export const MAX_STROKE_NUMBERS = 60_000;
 
@@ -169,7 +170,17 @@ export interface GalleryItem extends Base {
   members: FileLike[];
 }
 
-export type Item = NoteItem | StrokeItem | ShapeItem | FileLike | ScreenItem | GalleryItem;
+/** A named part of the board. What belongs to it follows from its place: see areas.ts. */
+export interface AreaItem extends Base {
+  type: 'area';
+  title: string;
+  tone: Tone;
+  /** The order areas are listed in. */
+  order: number;
+}
+
+export type Item =
+  NoteItem | StrokeItem | ShapeItem | FileLike | ScreenItem | GalleryItem | AreaItem;
 
 export type ItemType = Item['type'];
 
@@ -186,7 +197,8 @@ type Defaulted =
   | 'to'
   | 'route'
   | 'bend'
-  | 'members';
+  | 'members'
+  | 'order';
 
 /** The fields of a new item; its id and stacking order are assigned on insert. */
 export type NewItem = Item extends infer T
@@ -305,6 +317,16 @@ export function decodeItem(id: string, entry: Y.Map<unknown>): Item | null {
       const kind = oneOf(entry.get('kind'), FILE_LIKE_TYPES);
       const current = text(entry.get('current'), 64);
       return kind && { ...base, type: 'gallery', kind, current, members: [] };
+    }
+    case 'area': {
+      const title = entry.get('title');
+      return {
+        ...base,
+        type: 'area',
+        title: typeof title === 'string' ? title.slice(0, MAX_AREA_TITLE) : '',
+        tone: oneOf(entry.get('tone'), TONES) ?? 'clear',
+        order: finite(entry.get('order')) ?? 0,
+      };
     }
     default:
       return null;

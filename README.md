@@ -11,6 +11,7 @@ On a board you can:
 - draw freehand, and build diagrams from labelled shapes and arrows that stay connected
 - drop in pictures, audio (MP3 and others), video, 3D models (`.glb`, `.stl`, `.obj`) and any other file
 - drag files of one kind onto each other to collect them in a gallery
+- divide a large board into named areas, and send someone a link that opens it right there
 - save any file, or all of them at once, to your computer
 - comment on an area of a picture, a moment in a clip, a spot on a 3D model or a cell, and talk it over
 - play audio and video in step, and turn a 3D model for everyone
@@ -50,6 +51,10 @@ key.
 
 - **Diagrams:** drag from a green dot beside a shape to pull out an arrow. Let go on another item to
   connect them, or on an empty spot to add the next shape. Double-click a shape or arrow to label it.
+- **Areas:** choose the area tool and draw one, or select a few things and press Ctrl+G. What has its
+  middle in an area moves along when you drag the area by its title or edge. Inside it, everything works
+  as on the open board. Deleting an area keeps what is in it; **Delete with contents** does not. Titles
+  keep their size when you zoom out. **Copy link** makes an invite that opens the board at that area.
 - **Galleries:** drop a file onto another of the same kind. Hold Alt to only move it.
 - **Spreadsheets:** start a cell with `=`, as in `=SUM(B2:B9)`. Clicking or dragging over cells while
   typing a formula fills in their names. There are functions for totals (`SUM`, `AVERAGE`, `MIN`,
@@ -143,8 +148,9 @@ Opening the app with `?relay=http://localhost:3340/` uses only that relay and no
 Why it is built this way is recorded in `docs/decisions`:
 [peer to peer in the browser](docs/decisions/0001-peer-to-peer-in-the-browser.md),
 [content on the board](docs/decisions/0002-content-on-the-board.md),
-[reaching Pumas Library](docs/decisions/0003-reaching-pumas-library.md) and
-[comments](docs/decisions/0006-comments.md).
+[reaching Pumas Library](docs/decisions/0003-reaching-pumas-library.md),
+[comments](docs/decisions/0006-comments.md) and
+[finding your way on a large board](docs/decisions/0009-finding-your-way.md).
 
 ### Publishing
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isArea, withContents } from '../lib/board/areas';
   import { holderOf } from '../lib/board/diagram';
   import {
     isBox,
@@ -9,8 +10,10 @@
     type Tone,
   } from '../lib/board/items';
   import type { Patch } from '../lib/board/board';
+  import { areaAroundSelection } from '../lib/canvas/area-gestures';
   import { getWorkspace } from '../lib/context';
   import type { Format } from '../lib/markdown/format';
+  import { boardUrl } from '../lib/route';
   import { canSave } from '../lib/save';
   import { MAX_COLUMNS, MAX_ROWS, refOf } from '../lib/sheet/grid';
   import Icon, { type IconName } from './Icon.svelte';
@@ -29,7 +32,13 @@
   const lines = $derived(chosen.filter(isLine));
   const allLines = $derived(lines.length > 0 && lines.length === chosen.length);
   const inked = $derived(chosen.every((item) => item.type === 'stroke' || item.type === 'shape'));
-  const filled = $derived(chosen.every((item) => item.type === 'note' || isBox(item)));
+  const filled = $derived(chosen.every((item) => 'tone' in item || isBox(item)));
+  const area = $derived(only && isArea(only) ? only : null);
+  const allAreas = $derived(chosen.every(isArea));
+  /** Whether anything lies in the selected areas that would stay behind. */
+  const hasContents = $derived(
+    chosen.some(isArea) && withContents(selection, items).size > selection.size,
+  );
   const canConnect = $derived(chosen.length === 2 && chosen.every((item) => holderOf(item)));
 
   const FORMATS: { format: Format; name: string; icon: IconName }[] = [
@@ -59,7 +68,19 @@
   function setBackground(value: string) {
     const tone = value as Tone;
     if (chosen.some(isBox)) workspace.fill = tone;
-    patchAll((item) => (item.type === 'note' ? { tone } : { fill: tone }));
+    if (chosen.some(isArea)) workspace.areaTone = tone;
+    patchAll((item) => ('tone' in item ? { tone } : { fill: tone }));
+  }
+
+  async function copyLink(id: string) {
+    try {
+      await navigator.clipboard.writeText(boardUrl(workspace.session.invite(), id));
+      workspace.notify(
+        'The link to this area was copied. It is also an invite: whoever has it can edit the board.',
+      );
+    } catch {
+      workspace.notify('Copying was blocked. Allow it in the browser and try again.', 'error');
+    }
   }
 
   function setRoute(route: Route) {
@@ -147,7 +168,7 @@
         options={BACKGROUNDS}
         chosen={agreed(
           chosen.map((item) =>
-            item.type === 'note' ? item.tone : item.type === 'shape' ? item.fill : null,
+            'tone' in item ? item.tone : item.type === 'shape' ? item.fill : null,
           ),
         )}
         onChoose={setBackground}
@@ -205,6 +226,30 @@
         {note.view === 'sheet' ? 'Turn into text' : 'Turn into spreadsheet'}
       </button>
     {/if}
+    {#if area}
+      <button class="wide" onclick={() => workspace.activate(area.id)}>
+        <Icon name="pen" /> Rename
+      </button>
+      <button
+        class="wide"
+        disabled={!workspace.online}
+        title={workspace.online
+          ? 'Copy a link that opens the board at this area'
+          : 'Available once you are connected'}
+        onclick={() => void copyLink(area.id)}
+      >
+        <Icon name="share" /> Copy link
+      </button>
+    {/if}
+    {#if chosen.length > 1}
+      <button
+        class="wide"
+        title="Make an area around these (Ctrl+G)"
+        onclick={() => areaAroundSelection(workspace)}
+      >
+        <Icon name="area" /> Make an area
+      </button>
+    {/if}
     {#if canConnect}
       <button class="wide" onclick={connect}><Icon name="connect" /> Connect</button>
     {/if}
@@ -220,13 +265,23 @@
     {#if only && workspace.comments.canWrite}
       {@render action('Comment (Ctrl+Alt+M)', 'comment', () => workspace.comments.startHere())}
     {/if}
-    {@render action('Duplicate', 'copy', () => {
-      board.checkpoint();
-      workspace.select(board.duplicate([...selection], 24));
-    })}
-    {@render action('Bring to front', 'front', () => board.restack(selection, 'front'))}
-    {@render action('Send to back', 'back', () => board.restack(selection, 'back'))}
-    {@render action('Delete', 'trash', () => workspace.removeSelected())}
+    {@render action('Duplicate', 'copy', () => workspace.duplicateSelected())}
+    {#if !allAreas}
+      {@render action('Bring to front', 'front', () => board.restack(selection, 'front'))}
+      {@render action('Send to back', 'back', () => board.restack(selection, 'back'))}
+    {/if}
+    {#if hasContents}
+      <button
+        class="wide"
+        title="Delete what is inside as well (Shift+Delete)"
+        onclick={() => workspace.removeSelected(true)}
+      >
+        <Icon name="trash" /> Delete with contents
+      </button>
+    {/if}
+    {@render action(hasContents ? 'Delete, but keep the contents' : 'Delete', 'trash', () =>
+      workspace.removeSelected(),
+    )}
   </div>
 {/if}
 
@@ -245,7 +300,7 @@
     white-space: nowrap;
   }
 
-  .wide:hover {
+  .wide:hover:not(:disabled) {
     background: var(--hover);
   }
 </style>

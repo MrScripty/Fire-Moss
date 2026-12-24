@@ -2,14 +2,16 @@
   import { onMount } from 'svelte';
   import Landing, { type Request } from './components/Landing.svelte';
   import WorkspaceView from './components/WorkspaceView.svelte';
-  import { createRoom } from './generated/net/fire_moss_net';
+  import { bareInvite, createRoom } from './generated/net/fire_moss_net';
   import { loadNetworking } from './lib/net/session';
-  import { inviteFromUrl, showInvite } from './lib/route';
+  import { areaFromText, inviteFromUrl, showInvite } from './lib/route';
   import { loadProfile, type Profile } from './lib/storage';
   import { Workspace, messageOf } from './lib/workspace.svelte';
 
   let workspace = $state.raw<Workspace | null>(null);
   let invite = $state(inviteFromUrl());
+  /** The area that the link in the address leads to. */
+  let area = areaFromText(location.hash);
   let error = $state('');
   let busy = $state(false);
 
@@ -23,6 +25,9 @@
         request.kind === 'restore' ? await Workspace.readBackup(request.file) : undefined;
       const target = request.kind === 'join' ? request.invite : createRoom();
       workspace = await Workspace.open(target, profile, restore);
+      if (request.kind === 'join') {
+        workspace.destination = request.area ?? (request.invite === invite ? area : null);
+      }
       // Without addresses: whoever reloads or bookmarks this finds the others
       // again even if everyone's address has changed.
       showInvite(workspace.bare);
@@ -32,6 +37,16 @@
       error = `The board could not be opened: ${messageOf(cause, 'something went wrong')}`;
     } finally {
       busy = false;
+    }
+  }
+
+  /** Following a link to an area of the open board does not open the board again. */
+  function leadsHere(link: string, { bare }: Workspace): boolean {
+    try {
+      return bareInvite(link) === bare;
+    } catch {
+      // Damaged. Opening it says so.
+      return false;
     }
   }
 
@@ -53,7 +68,13 @@
 <svelte:window
   onhashchange={() => {
     const next = inviteFromUrl();
-    if (!next || next === workspace?.bare) return;
+    if (!next) return;
+    area = areaFromText(location.hash);
+    if (workspace && leadsHere(next, workspace)) {
+      workspace.destination = area;
+      showInvite(workspace.bare);
+      return;
+    }
     workspace?.close();
     workspace = null;
     invite = next;

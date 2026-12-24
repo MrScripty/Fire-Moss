@@ -9,6 +9,7 @@
     diamond: 'M12 4l9 8-9 8-9-8z',
     cylinder:
       'M5 7v10c0 1.7 3.1 3 7 3s7-1.3 7-3V7M5 7c0-1.7 3.1-3 7-3s7 1.3 7 3-3.1 3-7 3-7-1.3-7-3z',
+    area: 'M4 20V5h7v4h9v11zM4 9h7',
     straight: 'M5 19L19 5',
     elbow: 'M4 18h8V6h8',
     connect: 'M3 5h6v6H3zM15 13h6v6h-6zM9 8h9v5',
