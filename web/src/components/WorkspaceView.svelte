@@ -8,6 +8,7 @@
   import GeneratePanel from './GeneratePanel.svelte';
   import LinkedAsk from './linked/LinkedAsk.svelte';
   import Notices from './Notices.svelte';
+  import OutdatedNotice from './OutdatedNotice.svelte';
   import PresenterView from './PresenterView.svelte';
   import SearchPanel from './SearchPanel.svelte';
   import Stage from './Stage.svelte';
@@ -63,6 +64,7 @@
 {#if props.workspace.presenting.active}
   <PresenterView />
 {/if}
+<OutdatedNotice />
 <Notices />
 
 <style>

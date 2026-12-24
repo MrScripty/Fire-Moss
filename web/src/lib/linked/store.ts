@@ -42,6 +42,15 @@ export class LinkStore {
     await (await this.#db).put('links', record);
   }
 
+  /** The room of a board changes when its link is replaced. */
+  async move(from: string, to: string): Promise<void> {
+    const transaction = (await this.#db).transaction('links', 'readwrite');
+    for (const record of await transaction.store.index('room').getAll(from)) {
+      await transaction.store.put({ ...record, room: to });
+    }
+    await transaction.done;
+  }
+
   async delete(id: string): Promise<void> {
     await (await this.#db).delete('links', id);
   }

@@ -1,8 +1,7 @@
 /** Everything that makes up one open board. Owns the lifetime of its parts. */
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-import { IndexeddbPersistence } from 'y-indexeddb';
 import * as Y from 'yjs';
-import { bareInvite, roomId } from '../generated/net/fire_moss_net';
+import { bareInvite, invitesEditor, roomId } from '../generated/net/fire_moss_net';
 import { AssetDb } from './assets/db';
 import { itemFromFile, versionFromFile } from './assets/import';
 import { AssetLibrary } from './assets/library.svelte';
@@ -10,6 +9,7 @@ import { readBackup, writeBackup, type Backup } from './backup';
 import { inOrder, isArea, layered, roomBeside, withContents } from './board/areas';
 import { BACKDROPS, type Backdrop } from './board/backdrop';
 import { Board, byStacking, galleryKind } from './board/board';
+import { Contacts, type Contact } from './board/contacts';
 import {
   isFileLike,
   PLAIN_INK,
@@ -18,7 +18,9 @@ import {
   type ShapeKind,
   type Tone,
 } from './board/items';
+import { LookOnlyDoc } from './board/lookonly';
 import { People, makeUser } from './board/presence.svelte';
+import { BoardStore } from './board/store';
 import { syncDocument } from './board/sync';
 import { BoardView } from './board/view';
 import { Camera } from './canvas/camera.svelte';
@@ -32,6 +34,7 @@ import {
   rowLayout,
 } from './canvas/geometry';
 import { Comments } from './comments/comments.svelte';
+import { moveRead } from './comments/memory';
 import { Linked } from './linked/linked.svelte';
 import type { Format } from './markdown/format';
 import { Links } from './net/links';
@@ -45,7 +48,7 @@ import { boardSource } from './search/board-source';
 import { commentSource } from './search/comment-source';
 import { Search } from './search/search';
 import { versionSource } from './search/version-source';
-import { rememberBoard, type Profile } from './storage';
+import { currentInvite, noteMove, rememberBoard, replaceBoard, type Profile } from './storage';
 import { Voice } from './voice/voice.svelte';
 
 export type Tool =
@@ -64,6 +67,16 @@ export interface Notice {
   text: string;
   tone: 'info' | 'error';
 }
+
+/** Someone who belongs to the board and is not here now. */
+export interface Absent extends Partial<Contact> {
+  id: string;
+}
+
+/** What to say when someone tries anyway, for example by dropping a file. */
+const LOOKING_ONLY = 'You can only look at this board. Ask for a link that lets you edit.';
+const MEMORY = 'membership';
+const CONTACTS = 'contacts';
 
 const NOTICE_MS = 6000;
 const MAX_LIVE_NUMBERS = 60_000;
@@ -117,6 +130,14 @@ export class Workspace {
   canRedo = $state(false);
   /** Bumped when a peer's link changes between direct and relayed. */
   linkVersion = $state(0);
+  /** Our link was replaced, and we did not get the new one. */
+  outdated = $state(false);
+  /** Whoever we asked to shut out, until that is done. */
+  #removing: string[] | null = null;
+  /** Local id of the board. It changes when the link is replaced. */
+  room = $state('');
+  /** Rejoins this board; contains the key but no addresses. */
+  bare = $state('');
 
   readonly stacked = $derived([...this.items.values()].sort(byStacking));
   /** The same items in the order they are drawn in. */
@@ -135,12 +156,14 @@ export class Workspace {
     readonly assets: AssetLibrary,
     readonly voice: Voice,
     readonly screens: Screens,
-    readonly room: string,
-    /** Rejoins this room; contains the secret but no addresses. */
-    readonly bare: string,
+    readonly store: BoardStore,
+    readonly contacts: Contacts,
+    invite: string,
     profile: Profile,
     owned: (() => void)[],
   ) {
+    this.room = roomId(invite);
+    this.bare = bareInvite(invite);
     this.profile = profile;
     this.board.author = profile.name;
     this.#view = new BoardView(board);
@@ -156,20 +179,30 @@ export class Workspace {
     this.search.register(versionSource(this));
   }
 
-  static async open(invite: string, profile: Profile, restore?: Backup): Promise<Workspace> {
+  /** The one switch for everything in the interface that changes the board. */
+  get canEdit(): boolean {
+    return this.session.canEdit;
+  }
+
+  static async open(link: string, profile: Profile, restore?: Backup): Promise<Workspace> {
     await loadNetworking();
     const settings = loadSettings();
-    const room = roomId(invite);
-    const doc = new Y.Doc();
-    const persistence = new IndexeddbPersistence(`fire-moss-board-${room}`, doc);
-    await persistence.whenSynced;
+    // An old link still leads to a board that got a new one while we were on it.
+    const invite = currentInvite(roomId(link)) ?? link;
+    const doc = invitesEditor(invite) ? new Y.Doc() : new LookOnlyDoc();
+    const store = await BoardStore.open(roomId(invite), doc);
+    const memory = await store.recall(MEMORY);
+    const contacts = new Contacts(await store.recall(CONTACTS));
     const db = await AssetDb.open();
     if (restore) {
       for (const { hash, blob } of restore.assets) await db.put(hash, blob);
       Y.applyUpdate(doc, restore.document);
     }
 
-    const session = await Session.join(invite, settings);
+    const session = await Session.join(
+      { invite, memory: memory instanceof Uint8Array ? memory : undefined },
+      settings,
+    );
     const board = new Board(doc);
     const people = new People(doc, session, {
       user: makeUser(profile.name, profile.color),
@@ -199,7 +232,7 @@ export class Workspace {
       () => people.destroy(),
       stopSync,
       () => void session.close(),
-      () => void persistence.destroy(),
+      () => store.close(),
       () => db.close(),
       () => doc.destroy(),
     ];
@@ -211,8 +244,9 @@ export class Workspace {
       assets,
       voice,
       screens,
-      room,
-      bareInvite(invite),
+      store,
+      contacts,
+      invite,
       profile,
       owned,
     );
@@ -265,8 +299,13 @@ export class Workspace {
       this.session.on('room-full', () =>
         this.notify('This board is full, so someone could not join', 'error'),
       ),
+      this.session.on('moved', (by, invite) => this.#moved(by, invite)),
+      this.session.on('link-replaced', () => (this.outdated = true)),
+      this.session.on('peer-up', () => this.#store(MEMORY)),
       this.session.on('peer-down', (peer) => {
         if (this.following === peer) this.following = null;
+        // When they were last here.
+        this.#store(CONTACTS);
         for (const [id, stroke] of [...this.liveStrokes]) {
           if (stroke.peer === peer) this.liveStrokes.delete(id);
         }
@@ -274,6 +313,8 @@ export class Workspace {
       this.session.on('message', (peer, message) => {
         if (message.kind === 'presence') {
           this.voice.reconcile();
+          const name = this.people.others.get(peer)?.user.name;
+          if (name && this.contacts.meet(peer, name)) this.#store(CONTACTS);
           return;
         }
         if (message.kind !== 'control') return;
@@ -293,13 +334,94 @@ export class Workspace {
     );
   }
 
-  #remember(): void {
-    rememberBoard({
+  #entry() {
+    return {
       room: this.room,
       invite: this.bare,
       title: this.title,
+      lookOnly: !this.canEdit,
       openedAt: Date.now(),
+    };
+  }
+
+  #remember(): void {
+    rememberBoard(this.#entry());
+  }
+
+  // Access
+
+  #store(what: typeof MEMORY | typeof CONTACTS): void {
+    const { session, contacts } = this;
+    const value = what === MEMORY ? session.memory() : contacts.toStore(session.members());
+    this.store.remember(what, value).catch((error: unknown) => {
+      // Only means that people who are away may have to ask for a new link.
+      console.warn('Could not store who belongs to the board', error);
     });
+  }
+
+  /** People who are away, and could come back with the link as it is. */
+  absent(): Absent[] {
+    return this.session
+      .members()
+      .filter((id) => !this.session.peers.has(id))
+      .map((id) => ({ id, ...this.contacts.get(id) }))
+      .sort((a, b) => (b.seenAt ?? 0) - (a.seenAt ?? 0));
+  }
+
+  /**
+   * Makes the old link useless. Those who are here and not in `removed` carry
+   * on, and those in `welcomeBack` get the new link when they return.
+   *
+   * Only people who can be seen here stay: a connection that does not say who
+   * it is should not slip through.
+   */
+  replaceLink(removed: string[], welcomeBack: string[]): void {
+    const here = [...this.people.others.keys()].filter((peer) => !removed.includes(peer));
+    this.#removing = removed.map((peer) => this.people.others.get(peer)?.user.name ?? 'Someone');
+    this.session.replaceLink([...here, ...welcomeBack]);
+  }
+
+  /** The session has a new link, and this browser has to keep up. */
+  #moved(by: string, invite: string): void {
+    const from = this.room;
+    const name = this.people.others.get(by)?.user.name ?? this.contacts.get(by)?.name ?? 'Someone';
+    this.room = roomId(invite);
+    this.bare = invite;
+    this.outdated = false;
+    const failed = (error: unknown) => {
+      console.error('Storing the board under its new link failed', error);
+      this.notify(
+        'The link to this board was replaced, but this browser could not store the new one. Copy it from Invite before you close this page.',
+        'error',
+      );
+    };
+    try {
+      noteMove(from, this.room, invite);
+      replaceBoard(from, this.#entry());
+      moveRead(from, this.room);
+      void this.linked.follow(from);
+      this.store.moveTo(from, this.room).catch(failed);
+      this.#store(MEMORY);
+      this.#store(CONTACTS);
+    } catch (error) {
+      failed(error);
+      return;
+    }
+    if (by !== this.session.id) {
+      this.notify(`${name} replaced the link to this board. You have the new one already.`);
+    } else if (this.#removing) {
+      const names = new Intl.ListFormat('en').format(this.#removing);
+      const lost =
+        names && ` ${names} no longer ${this.#removing.length > 1 ? 'have' : 'has'} access.`;
+      this.notify(`The old link no longer works.${lost}`);
+      this.#removing = null;
+    }
+  }
+
+  /** Says why nothing happens. Returns whether the board may be changed. */
+  mayEdit(): boolean {
+    if (!this.canEdit) this.notify(LOOKING_ONLY);
+    return this.canEdit;
   }
 
   // Selection
@@ -351,6 +473,7 @@ export class Workspace {
    * they are to share a gallery with the item `beside`.
    */
   async addFiles(files: Iterable<File>, x: number, y: number, beside?: string): Promise<void> {
+    if (!this.mayEdit()) return;
     const at = { x, y };
     const added: string[] = [];
     // Files added twice at the same place should not hide each other.
@@ -395,6 +518,7 @@ export class Workspace {
 
   /** For places without room to show what went wrong. */
   async tryVersion(id: string, file: File): Promise<void> {
+    if (!this.mayEdit()) return;
     try {
       await this.addVersion(id, file);
     } catch (error) {
@@ -466,7 +590,8 @@ export class Workspace {
   pick(id: string): Item | null {
     const item = this.board.get(id);
     const gallery = item && 'gallery' in item ? item.gallery : null;
-    if (gallery && this.items.has(gallery)) this.board.turnTo(gallery, id);
+    // Turning a gallery turns it for everyone.
+    if (gallery && this.items.has(gallery) && this.canEdit) this.board.turnTo(gallery, id);
     const shown = this.items.get(id) ?? this.items.get(gallery ?? '');
     if (shown) this.select([shown.id]);
     return shown ?? null;

@@ -65,7 +65,7 @@
   const shownBox = $derived(BOX_TOOLS.find(({ tool }) => tool === lastBox)!);
   const shownLine = $derived(LINE_TOOLS.find(({ tool }) => tool === lastLine)!);
 
-  let picker: HTMLInputElement;
+  let picker = $state<HTMLInputElement>()!;
 
   function onpick() {
     const { x, y } = camera.center;
@@ -145,66 +145,68 @@
     <SelectionBar />
   {/if}
 
-  <div class="panel" role="toolbar" aria-label="Tools">
-    {#each ADDING as entry (entry.tool)}
-      {@render toolButton(entry)}
-    {/each}
-    <button
-      class="icon-button"
-      aria-label="Add files"
-      title="Add pictures, 3D models, audio, video or other files"
-      onclick={() => picker.click()}
-    >
-      <Icon name="file" />
-    </button>
-    <button
-      class="icon-button"
-      aria-label="Generate with Pumas"
-      title="Generate text, pictures or speech with Pumas Library"
-      aria-expanded={generating}
-      aria-pressed={generating}
-      onclick={onGenerate}
-    >
-      <Icon name="sparkle" />
-    </button>
-    <span class="rule"></span>
-    {#each DRAWING as entry (entry.tool)}
-      {@render toolButton(entry)}
-    {/each}
-    {@render toolButton(shownBox)}
-    {@render toolButton(shownLine)}
-    {#if comments.canWrite}
+  {#if workspace.canEdit}
+    <div class="panel" role="toolbar" aria-label="Tools">
+      {#each ADDING as entry (entry.tool)}
+        {@render toolButton(entry)}
+      {/each}
+      <button
+        class="icon-button"
+        aria-label="Add files"
+        title="Add pictures, 3D models, audio, video or other files"
+        onclick={() => picker.click()}
+      >
+        <Icon name="file" />
+      </button>
+      <button
+        class="icon-button"
+        aria-label="Generate with Pumas"
+        title="Generate text, pictures or speech with Pumas Library"
+        aria-expanded={generating}
+        aria-pressed={generating}
+        onclick={onGenerate}
+      >
+        <Icon name="sparkle" />
+      </button>
       <span class="rule"></span>
-      {@render toolButton(COMMENT)}
-    {/if}
-    <input
-      bind:this={picker}
-      type="file"
-      multiple
-      hidden
-      aria-label="Files to add"
-      onchange={onpick}
-    />
-    <span class="rule"></span>
-    <button
-      class="icon-button"
-      aria-label="Undo"
-      title="Undo (Ctrl+Z)"
-      disabled={!workspace.canUndo}
-      onclick={() => board.undo.undo()}
-    >
-      <Icon name="undo" />
-    </button>
-    <button
-      class="icon-button"
-      aria-label="Redo"
-      title="Redo (Ctrl+Shift+Z)"
-      disabled={!workspace.canRedo}
-      onclick={() => board.undo.redo()}
-    >
-      <Icon name="redo" />
-    </button>
-  </div>
+      {#each DRAWING as entry (entry.tool)}
+        {@render toolButton(entry)}
+      {/each}
+      {@render toolButton(shownBox)}
+      {@render toolButton(shownLine)}
+      {#if comments.canWrite}
+        <span class="rule"></span>
+        {@render toolButton(COMMENT)}
+      {/if}
+      <input
+        bind:this={picker}
+        type="file"
+        multiple
+        hidden
+        aria-label="Files to add"
+        onchange={onpick}
+      />
+      <span class="rule"></span>
+      <button
+        class="icon-button"
+        aria-label="Undo"
+        title="Undo (Ctrl+Z)"
+        disabled={!workspace.canUndo}
+        onclick={() => board.undo.undo()}
+      >
+        <Icon name="undo" />
+      </button>
+      <button
+        class="icon-button"
+        aria-label="Redo"
+        title="Redo (Ctrl+Shift+Z)"
+        disabled={!workspace.canRedo}
+        onclick={() => board.undo.redo()}
+      >
+        <Icon name="redo" />
+      </button>
+    </div>
+  {/if}
 </div>
 
 <div class="zoom panel" role="toolbar" aria-label="Zoom">

@@ -69,6 +69,12 @@ export interface LinkedNote {
   kind: 'file' | 'folder';
 }
 
+/** Someone else on the board. */
+export interface Person extends Presence {
+  /** What their connection has proven, not what they say. */
+  canEdit: boolean;
+}
+
 const MAX_NAME = 40;
 const MAX_SELECTION = 500;
 export const MAX_LINKED = 20;
@@ -160,7 +166,7 @@ function readClaims(update: Uint8Array): Claim[] {
 
 export class People {
   /** Everyone else, by endpoint id. */
-  readonly others = new SvelteMap<string, Presence>();
+  readonly others = new SvelteMap<string, Person>();
   readonly awareness: Awareness;
   #channel: Channel;
   /** Which Yjs client each peer speaks for. */
@@ -219,7 +225,16 @@ export class People {
     if (previous !== undefined && previous !== claim.client) this.#forget(peer);
     this.#clients.set(peer, claim.client);
     applyAwarenessUpdate(this.awareness, data, 'remote');
-    this.others.set(peer, presence);
+    const canEdit = this.#channel.isEditor(peer);
+    // Sharing a screen puts it on the board, so only editors can.
+    const screen = canEdit ? presence.screen : null;
+    // Presenting changes nothing, but asking everyone to come along is for editors.
+    const presenting = presence.presenting && {
+      ...presence.presenting,
+      inviting: canEdit && presence.presenting.inviting,
+    };
+    const linked = (canEdit && presence.linked) || [];
+    this.others.set(peer, { ...presence, screen, presenting, linked, canEdit });
   }
 
   #forget(peer: string): void {

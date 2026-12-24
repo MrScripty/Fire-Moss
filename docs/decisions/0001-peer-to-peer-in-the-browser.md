@@ -33,5 +33,6 @@ finds a room whose members' addresses have changed. The record does not reveal t
 - Relays, address lookup and STUN remain third-party services. The relay can be replaced in the
   settings; the README lists what each service can see.
 - Direct connections reveal IP addresses to other members.
-- Anyone with an invite is a full member. Removing someone means starting a new board.
+- Anyone with an invite is a full member. Removing someone means starting a new board. *Changed by
+  [record 4](0004-who-can-do-what.md).*
 - A board is available only while a member who has it is online.

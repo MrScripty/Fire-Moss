@@ -13,7 +13,7 @@
   /** Pictures, video and models show one at a time; sounds and files are a list. */
   const { item }: { item: GalleryItem } = $props();
   const workspace = getWorkspace();
-  const { board, comments } = workspace;
+  const { board, canEdit, comments } = workspace;
   /** Height of the strip below the picture. */
   const BAR = 40;
 
@@ -74,15 +74,17 @@
 </script>
 
 {#snippet takeOutButton(member: FileLike)}
-  <button
-    class="icon-button"
-    data-interactive
-    aria-label="Take {member.name} out of the gallery"
-    title="Take out of the gallery"
-    onclick={() => takeOut(member)}
-  >
-    <Icon name="take-out" size={18} />
-  </button>
+  {#if canEdit}
+    <button
+      class="icon-button"
+      data-interactive
+      aria-label="Take {member.name} out of the gallery"
+      title="Take out of the gallery"
+      onclick={() => takeOut(member)}
+    >
+      <Icon name="take-out" size={18} />
+    </button>
+  {/if}
 {/snippet}
 
 <div class={['card gallery', { chosen: workspace.selection.has(item.id) }]}>
@@ -120,7 +122,8 @@
           <Model item={{ ...current, ...place }} />
         {/if}
       {/key}
-      {#each [{ name: 'Previous', by: -1, icon: 'previous' }, { name: 'Next', by: 1, icon: 'next' }] as const as { name, by, icon } (name)}
+      <!-- Turning it turns it for everyone. -->
+      {#each canEdit ? ([{ name: 'Previous', by: -1, icon: 'previous' }, { name: 'Next', by: 1, icon: 'next' }] as const) : [] as { name, by, icon } (name)}
         <button
           class="turn {icon}"
           data-interactive
@@ -145,6 +148,7 @@
             aria-label="Show {member.name}, {place + 1} of {item.members.length}"
             title={member.name}
             aria-current={member.id === current.id}
+            disabled={!canEdit}
             onclick={() => show(member.id)}
             {@attach keepInView(member.id === current.id)}
           >
@@ -257,6 +261,10 @@
     color: var(--text-soft);
   }
 
+  .thumb:disabled {
+    opacity: 1;
+  }
+
   .thumb img {
     display: block;
     width: 34px;
@@ -266,11 +274,11 @@
     transition: opacity 120ms;
   }
 
-  .thumb:hover {
+  .thumb:hover:enabled {
     color: var(--text);
   }
 
-  .thumb:is(:hover, [aria-current='true']) img {
+  .thumb:is(:hover:enabled, [aria-current='true']) img {
     opacity: 1;
   }
 

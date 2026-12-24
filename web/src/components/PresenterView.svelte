@@ -172,17 +172,19 @@
   <span class="rule"></span>
   {#if audience}<span class="audience" role="status">{audience}</span>{/if}
   {#if people.others.size > 0}
-    <button
-      class="icon-button"
-      aria-label="Invite people here to follow"
-      title={presenting.inviting
-        ? 'People here are invited to follow'
-        : 'Invite people here to follow'}
-      aria-pressed={presenting.inviting}
-      onclick={() => (presenting.inviting = !presenting.inviting)}
-    >
-      <Icon name="people" />
-    </button>
+    {#if workspace.canEdit}
+      <button
+        class="icon-button"
+        aria-label="Invite people here to follow"
+        title={presenting.inviting
+          ? 'People here are invited to follow'
+          : 'Invite people here to follow'}
+        aria-pressed={presenting.inviting}
+        onclick={() => (presenting.inviting = !presenting.inviting)}
+      >
+        <Icon name="people" />
+      </button>
+    {/if}
     <button
       class="icon-button"
       aria-label="Point with a red dot"

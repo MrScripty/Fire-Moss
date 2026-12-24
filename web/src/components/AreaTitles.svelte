@@ -73,7 +73,7 @@
 {#each tabs as { area, x, y, maxWidth, loose } (area.id)}
   <div
     data-tone={area.tone}
-    class={['tab', { loose, still: workspace.tool !== 'select' }]}
+    class={['tab', { loose, still: workspace.tool !== 'select' || !workspace.canEdit }]}
     style:transform="translate({x}px, {y}px)"
     style:max-width="{maxWidth}px"
     style:height="{HEIGHT + 1.5}px"

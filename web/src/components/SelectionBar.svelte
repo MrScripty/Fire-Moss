@@ -76,9 +76,12 @@
 
   async function copyLink(id: string) {
     try {
-      await navigator.clipboard.writeText(boardUrl(workspace.session.invite(), id));
+      await navigator.clipboard.writeText(
+        boardUrl(workspace.session.invite(workspace.canEdit), id),
+      );
+      const may = workspace.canEdit ? 'edit' : 'look at';
       workspace.notify(
-        'The link to this area was copied. It is also an invite: whoever has it can edit the board.',
+        `The link to this area was copied. It is also an invite: whoever has it can ${may} the board.`,
       );
     } catch {
       workspace.notify('Copying was blocked. Allow it in the browser and try again.', 'error');
@@ -147,7 +150,35 @@
   </button>
 {/snippet}
 
-{#if chosen.length > 0}
+{#snippet save()}
+  {#if chosen.some(canSave)}
+    <button class="wide" onclick={() => void workspace.save(chosen)}>
+      <Icon name="download" /> Save
+    </button>
+  {/if}
+{/snippet}
+
+{#snippet linkTo(id: string)}
+  <button
+    class="wide"
+    disabled={!workspace.online}
+    title={workspace.online
+      ? 'Copy a link that opens the board at this area'
+      : 'Available once you are connected'}
+    onclick={() => void copyLink(id)}
+  >
+    <Icon name="share" /> Copy link
+  </button>
+{/snippet}
+
+{#if !workspace.canEdit}
+  {#if area || chosen.some(canSave)}
+    <div class="panel" role="toolbar" aria-label="Selected items">
+      {#if area}{@render linkTo(area.id)}{/if}
+      {@render save()}
+    </div>
+  {/if}
+{:else if chosen.length > 0}
   <div class="panel" role="toolbar" aria-label="Selected items">
     {#if workspace.formatter && workspace.active}
       {#each FORMATS as { format, name, icon } (format)}
@@ -240,16 +271,7 @@
       <button class="wide" onclick={() => workspace.activate(area.id)}>
         <Icon name="pen" /> Rename
       </button>
-      <button
-        class="wide"
-        disabled={!workspace.online}
-        title={workspace.online
-          ? 'Copy a link that opens the board at this area'
-          : 'Available once you are connected'}
-        onclick={() => void copyLink(area.id)}
-      >
-        <Icon name="share" /> Copy link
-      </button>
+      {@render linkTo(area.id)}
     {/if}
     {#if chosen.length > 1}
       <button
@@ -287,11 +309,7 @@
         </button>
       {/if}
     {/if}
-    {#if chosen.some(canSave)}
-      <button class="wide" onclick={() => void workspace.save(chosen)}>
-        <Icon name="download" /> Save
-      </button>
-    {/if}
+    {@render save()}
 
     {#if only && workspace.comments.canWrite}
       {@render action('Comment (Ctrl+Alt+M)', 'comment', () => workspace.comments.startHere())}

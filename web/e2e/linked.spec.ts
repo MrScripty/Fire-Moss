@@ -171,3 +171,61 @@ test('browsers that cannot link files say so', async ({ person }) => {
   await expect(ana.page.getByText('This browser does not offer that.')).toBeVisible();
   await expect(ana.page.getByRole('button', { name: 'Link a folder' })).toBeHidden();
 });
+
+test('a linked folder goes on when the link to the board is replaced', async ({ person }) => {
+  const ana = await person('Ana');
+  await ana.startBoard();
+  await withFolder(ana);
+  await save(ana, 'render.png', png(300, 200, true));
+  await files(ana).click();
+  await ana.page.getByRole('dialog').getByRole('button', { name: 'Link a folder' }).click();
+  await ana.page.getByRole('button', { name: 'Add 1 file and keep up' }).click();
+  await expect(ana.page.getByText('1 file kept up to date')).toBeVisible();
+  await ana.page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+  const before = ana.page.url();
+  await ana.page.getByRole('button', { name: 'Invite' }).click();
+  await ana.page.getByRole('button', { name: 'Replace the link' }).click();
+  await ana.page
+    .getByRole('dialog', { name: 'Replace the link?' })
+    .getByRole('button', { name: 'Replace the link' })
+    .click();
+  await expect(ana.page.getByText('The old link no longer works')).toBeVisible();
+  expect(ana.page.url()).not.toBe(before);
+  await save(ana, 'render.png', png(400, 200, true));
+  await expect.poll(() => width(ana, 'render.png')).toBe(400);
+
+  await ana.page.reload();
+  await expect(ana.board).toBeVisible();
+  await save(ana, 'render.png', png(500, 200, true));
+  await expect.poll(() => width(ana, 'render.png')).toBe(500);
+  await expect(ana.page.locator('[data-item]')).toHaveCount(1);
+});
+
+test('someone who may only look sees what is linked and cannot link anything', async ({
+  person,
+}) => {
+  const [ana, vera] = [await person('Ana'), await person('Vera')];
+  await ana.startBoard();
+  await vera.join(await ana.inviteLink('Can only look'));
+  await vera.sees(ana);
+  await withFolder(vera);
+  await files(vera).click();
+  await expect(vera.page.getByRole('dialog')).toBeVisible();
+  await expect(vera.page.getByText('Linked from your computer')).toHaveCount(0);
+  await vera.page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+
+  await withFolder(ana);
+  await save(ana, 'render.png', png(300, 200, true));
+  await files(ana).click();
+  await ana.page.getByRole('dialog').getByRole('button', { name: 'Link a folder' }).click();
+  await ana.page.getByRole('button', { name: 'Add 1 file and keep up' }).click();
+  await expect.poll(() => width(vera, 'render.png')).toBe(300);
+  await files(vera).click();
+  await expect(vera.page.getByText('Folder linked by Ana')).toBeVisible();
+  await expect(vera.page.getByRole('button', { name: /^Link a/ })).toHaveCount(0);
+  await vera.page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+  await save(ana, 'render.png', png(400, 200, true));
+  await vera.page.getByRole('button', { name: 'Version 2 of render.png' }).click();
+  await expect(vera.page.getByRole('dialog', { name: 'Versions of render.png' })).toBeVisible();
+  await expect(vera.page.getByRole('button', { name: /^Link/ })).toHaveCount(0);
+});

@@ -8,7 +8,7 @@ use iroh_blobs::Hash;
 use js_sys::{Function, Uint8Array};
 use wasm_bindgen::prelude::*;
 
-use crate::{Invite, Node, NodeConfig, NodeEvent, RelayChoice, RoomSecret};
+use crate::{Invite, Node, NodeConfig, NodeEvent, RelayChoice, Role, RoomMemory, RoomSecret};
 
 #[wasm_bindgen(start)]
 pub fn start() {
@@ -51,14 +51,26 @@ pub fn hash_asset(data: &[u8]) -> String {
 /// damaged, so it doubles as validation.
 #[wasm_bindgen(js_name = roomId)]
 pub fn room_id(invite: &str) -> Result<String, JsError> {
-    Ok(Invite::decode(invite).map_err(js_error)?.secret.room_id())
+    Ok(Invite::decode(invite).map_err(js_error)?.key.room_id())
 }
 
-/// An invite with the same secret but no peer hints, for storing locally.
+/// Whether an invite lets its holder edit. Throws if the invite is damaged.
+#[wasm_bindgen(js_name = invitesEditor)]
+pub fn invites_editor(invite: &str) -> Result<bool, JsError> {
+    Ok(Invite::decode(invite).map_err(js_error)?.key.role() == Role::Editor)
+}
+
+/// Whether `RoomNode.spawn` would accept this as the memory of a room.
+#[wasm_bindgen(js_name = isMemory)]
+pub fn is_memory(bytes: &[u8]) -> bool {
+    RoomMemory::from_bytes(bytes).is_ok()
+}
+
+/// An invite with the same key but no peer hints, for storing locally.
 #[wasm_bindgen(js_name = bareInvite)]
 pub fn bare_invite(invite: &str) -> Result<String, JsError> {
     let invite = Invite::decode(invite).map_err(js_error)?;
-    Ok(Invite::new(invite.secret, []).encode())
+    Ok(Invite::new(invite.key, []).encode())
 }
 
 /// Something that happened in the room.
@@ -67,8 +79,8 @@ pub struct RoomEvent(NodeEvent);
 
 #[wasm_bindgen]
 impl RoomEvent {
-    /// `online`, `offline`, `peer-up`, `peer-down`, `message`, `datagram` or
-    /// `room-full`.
+    /// `online`, `offline`, `peer-up`, `peer-down`, `message`, `datagram`,
+    /// `room-full`, `moved` or `link-replaced`.
     #[wasm_bindgen(getter)]
     pub fn kind(&self) -> String {
         match self.0 {
@@ -79,10 +91,13 @@ impl RoomEvent {
             NodeEvent::Message { .. } => "message",
             NodeEvent::Datagram { .. } => "datagram",
             NodeEvent::RoomFull => "room-full",
+            NodeEvent::Moved { .. } => "moved",
+            NodeEvent::LinkReplaced => "link-replaced",
         }
         .into()
     }
 
+    /// The peer it is about. For `moved`, who replaced the link.
     #[wasm_bindgen(getter)]
     pub fn peer(&self) -> Option<String> {
         match &self.0 {
@@ -90,7 +105,28 @@ impl RoomEvent {
             | NodeEvent::PeerDown(peer)
             | NodeEvent::Message { peer, .. }
             | NodeEvent::Datagram { peer, .. } => Some(peer.to_string()),
-            NodeEvent::Online(_) | NodeEvent::RoomFull => None,
+            NodeEvent::Moved { by, .. } => Some(by.to_string()),
+            NodeEvent::Online(_) | NodeEvent::RoomFull | NodeEvent::LinkReplaced => None,
+        }
+    }
+
+    /// For `peer-up` and `message`, whether the peer has proven that it may
+    /// change the room.
+    #[wasm_bindgen(getter, js_name = fromEditor)]
+    pub fn from_editor(&self) -> bool {
+        matches!(
+            &self.0,
+            NodeEvent::PeerUp { role, .. } | NodeEvent::Message { role, .. }
+                if *role == Role::Editor
+        )
+    }
+
+    /// The new invite of a `moved` event, without addresses.
+    #[wasm_bindgen(getter)]
+    pub fn invite(&self) -> Option<String> {
+        match &self.0 {
+            NodeEvent::Moved { invite, .. } => Some(invite.encode()),
+            _ => None,
         }
     }
 
@@ -115,12 +151,15 @@ pub struct RoomNode {
 #[wasm_bindgen]
 impl RoomNode {
     /// `relay_url` replaces n0's public relays. `lookup_url` is the pkarr
-    /// service used to find peers; without it only invite links work.
+    /// service used to find peers; without it only invite links work. `memory`
+    /// is what `memory()` returned for this room before; damaged memory is
+    /// refused.
     pub async fn spawn(
         identity: Vec<u8>,
         invite: String,
         relay_url: Option<String>,
         lookup_url: Option<String>,
+        memory: Option<Vec<u8>>,
     ) -> Result<RoomNode, JsError> {
         let invite = Invite::decode(&invite).map_err(js_error)?;
         let relay = match relay_url {
@@ -133,7 +172,11 @@ impl RoomNode {
             .map_err(js_error)?;
         let node = Node::spawn(NodeConfig {
             secret_key: SecretKey::from_bytes(&key_bytes(&identity)?),
-            room: invite.secret,
+            room: invite.key,
+            memory: match memory {
+                Some(bytes) => RoomMemory::from_bytes(&bytes).map_err(js_error)?,
+                None => RoomMemory::default(),
+            },
             bootstrap: invite.peers,
             relay,
             lookup_service,
@@ -150,8 +193,32 @@ impl RoomNode {
         self.node.id().to_string()
     }
 
-    pub fn invite(&self) -> String {
-        self.node.invite().encode()
+    /// `undefined` when we may not give that much away.
+    pub fn invite(&self, can_edit: bool) -> Option<String> {
+        let role = if can_edit { Role::Editor } else { Role::Viewer };
+        self.node.invite(role).map(|invite| invite.encode())
+    }
+
+    /// To be stored with the invite after each `peer-up` and `moved`.
+    pub fn memory(&self) -> Vec<u8> {
+        self.node.memory().to_bytes()
+    }
+
+    /// The ids of everyone who may return, whether or not they are here.
+    pub fn members(&self) -> Vec<String> {
+        let members = self.node.members();
+        members.iter().map(|member| member.id.to_string()).collect()
+    }
+
+    /// Makes the old link useless to all but ourselves and `stay`. Done when
+    /// the `moved` event arrives.
+    #[wasm_bindgen(js_name = replaceLink)]
+    pub fn replace_link(&self, stay: Vec<String>) -> Result<(), JsError> {
+        let stay = stay
+            .iter()
+            .map(|id| peer_id(id))
+            .collect::<Result<_, _>>()?;
+        self.node.replace_link(stay).map_err(js_error)
     }
 
     /// Resolves with the next event, or `undefined` after shutdown.

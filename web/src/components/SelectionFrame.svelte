@@ -87,7 +87,7 @@
     style:width="{frame.w}px"
     style:height="{frame.h}px"
   >
-    {#if workspace.active === null}
+    {#if workspace.active === null && workspace.canEdit}
       {#if ends}
         {#each ['from', 'to'] as const as end (end)}
           <div
