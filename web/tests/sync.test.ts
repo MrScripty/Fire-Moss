@@ -123,6 +123,8 @@ describe('presence', () => {
     cell: null,
     screen: null,
     voice: null,
+    presenting: null,
+    following: null,
   });
   const person = (network: Network, id: string) => {
     const member = network.join(id);

@@ -6,6 +6,7 @@
   import CommentsButton from './comments/CommentsButton.svelte';
   import FilesDialog from './FilesDialog.svelte';
   import Icon from './Icon.svelte';
+  import PresentDialog from './PresentDialog.svelte';
   import ShareDialog from './ShareDialog.svelte';
 
   const { onLeave, onSearch }: { onLeave: () => void; onSearch: () => void } = $props();
@@ -15,6 +16,7 @@
   let share: ShareDialog;
   let menu: BoardMenu;
   let files: FilesDialog;
+  let present: PresentDialog;
 
   const crowd = $derived([...people.others]);
   const status = $derived.by(() => {
@@ -66,7 +68,7 @@
   }
 </script>
 
-<header class="bar panel left">
+<header class="bar panel left" data-panel="top">
   <button class="icon-button" aria-label="All boards" title="All boards" onclick={onLeave}>
     <Icon name="home" />
   </button>
@@ -101,6 +103,14 @@
   <CommentsButton />
   <button
     class="icon-button"
+    aria-label="Present this board"
+    title="Present this board, area by area"
+    onclick={() => present.open()}
+  >
+    <Icon name="present" />
+  </button>
+  <button
+    class="icon-button"
     aria-label="Board settings"
     title="Board settings"
     onclick={() => menu.open()}
@@ -109,7 +119,7 @@
   </button>
 </header>
 
-<div class="bar panel right">
+<div class="bar panel right" data-panel="top">
   <span class="status" role="status">{status}</span>
   <ul aria-label="People here">
     {#each crowd as [peer, person] (peer)}
@@ -173,7 +183,7 @@
 </div>
 
 {#if workspace.following}
-  <div class="following panel" role="status">
+  <div class="following panel" role="status" data-panel="top">
     Following {people.others.get(workspace.following)?.user.name}
     <button class="button" onclick={() => (workspace.following = null)}>Stop</button>
   </div>
@@ -182,6 +192,7 @@
 <ShareDialog bind:this={share} />
 <BoardMenu bind:this={menu} />
 <FilesDialog bind:this={files} />
+<PresentDialog bind:this={present} />
 
 <style>
   .bar {
@@ -277,6 +288,7 @@
     gap: 12px;
     padding: 6px 6px 6px 16px;
     transform: translateX(-50%);
+    white-space: nowrap;
   }
 
   .following .button {
@@ -298,8 +310,21 @@
   }
 
   @media (max-width: 640px) {
+    /* The name gives way, so that every button stays in reach. */
+    .left {
+      max-width: calc(100vw - 32px);
+    }
+    .left > :global(:not(.title)) {
+      flex: none;
+    }
+    .title {
+      min-width: 0;
+    }
     .right {
       top: 72px;
+    }
+    .following {
+      top: 128px;
     }
   }
 </style>

@@ -5,27 +5,44 @@ const MIN_MS = 180;
 const MAX_MS = 420;
 
 let current = 0;
+let destination: View | null = null;
+/** Where the latest move put the camera, on its way or at the end. */
+let last: View | null = null;
+
+const same = (a: View, b: View) => a.x === b.x && a.y === b.y && a.zoom === b.zoom;
+
+/** Whether nothing else has moved the camera since it was sent somewhere. */
+export function onCourse(camera: Camera): boolean {
+  return last !== null && same(camera, last);
+}
 
 /**
  * Moves the camera to a view. Stops as soon as anything else moves it. People
  * whose system asks for less motion are there at once.
  */
 export function fly(camera: Camera, to: View): void {
+  if (destination && same(destination, to) && onCourse(camera)) return;
   cancelAnimationFrame(current);
+  destination = null;
   const from: View = { x: camera.x, y: camera.y, zoom: camera.zoom };
   const steps = distance(camera, from, to);
   if (steps < 0.01 || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    last = to;
     Object.assign(camera, to);
     return;
   }
   const duration = Math.min(MAX_MS, MIN_MS + steps * 120);
   const start = performance.now();
-  let last = from;
+  last = from;
+  destination = to;
   const frame = (now: number) => {
-    const { x, y, zoom } = last;
-    if (camera.x !== x || camera.y !== y || camera.zoom !== zoom) return;
+    if (!onCourse(camera)) {
+      destination = null;
+      return;
+    }
     const t = Math.min(1, Math.max(0, (now - start) / duration));
     last = t === 1 ? to : between(from, to, 1 - (1 - t) ** 3);
+    if (t === 1) destination = null;
     Object.assign(camera, last);
     if (t < 1) current = requestAnimationFrame(frame);
   };

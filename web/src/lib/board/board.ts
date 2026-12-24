@@ -47,6 +47,7 @@ export type Patch = Partial<{
   size: number;
   fill: Tone;
   title: string;
+  order: number;
   route: Route;
   from: string | null;
   to: string | null;

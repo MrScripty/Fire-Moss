@@ -37,6 +37,7 @@ import type { Format } from './markdown/format';
 import { Links } from './net/links';
 import { Session, loadNetworking } from './net/session';
 import { loadSettings } from './net/settings';
+import { Presenting } from './presenting/presenting.svelte';
 import { Pumas } from './pumas/pumas.svelte';
 import { canSave, fileName, filesFor, saveFiles } from './save';
 import { Screens } from './screen/screens.svelte';
@@ -98,6 +99,7 @@ export class Workspace {
   writing = $state<string | null>(null);
   readonly pumas = new Pumas();
   readonly comments: Comments;
+  readonly presenting = new Presenting(this);
   /** What can be found on this board. Features add what is theirs. */
   readonly search = new Search();
   readonly linked: Linked;
@@ -178,6 +180,8 @@ export class Workspace {
       voice: null,
       cell: null,
       screen: null,
+      presenting: null,
+      following: null,
     });
     const links = new Links(session, settings.stunUrls, (hash) => db.get(hash));
     const assets = new AssetLibrary(db, session, links);

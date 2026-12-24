@@ -274,6 +274,19 @@ legend {
   outline-offset: 1px;
 }
 
+/* A pointer that a presenter shows to everyone. */
+.laser-dot {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  margin: -6px;
+  border-radius: 50%;
+  background: #ff3b52;
+  box-shadow:
+    0 0 0 2px rgb(255 255 255 / 85%),
+    0 0 14px 5px rgb(255 59 82 / 55%);
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
