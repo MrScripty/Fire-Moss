@@ -47,8 +47,7 @@ nor takes anything: under the old link it would keep alive a board that is over.
 editors, so nobody could get the board from it, and it is not shown as keeping the board online. Adding a
 link that can edit changes that without a second copy. The website always hands over a link that can edit.
 
-It waits for its relay before it meets anyone. Members pass on the address they were given, and browsers can
-use only the relay in it. Invites no longer contain IP addresses where relays are used: a keeper would
+Invites no longer contain IP addresses where relays are used: a keeper would
 otherwise tell everyone who gets the link where its owner lives.
 
 **The Pumas helper is part of it**, on the same address with the same rules, so both websites and people

@@ -16,7 +16,11 @@ type Events = { 'peer-up': [string]; 'peer-down': [string]; message: [string, Me
 
 /** Passes messages between the browser's own code and the keeper's. */
 class ToKeeper extends Emitter<Events> implements Channel {
+  readonly canEdit = true;
   readonly sent: Message[] = [];
+  isEditor(): boolean {
+    return true;
+  }
   send(message: Message): void {
     this.sent.push(message);
   }

@@ -364,6 +364,8 @@ async fn a_keeper_that_was_left_out_says_so_and_leaves_the_old_room() {
         board.invite().is_none().then_some(())
     })
     .await;
+    // It stays like that while the keeper is away.
+    tokio::time::sleep(Duration::from_secs(1)).await;
     let status = board.status();
     assert_eq!(
         (status.state, status.title.as_str()),

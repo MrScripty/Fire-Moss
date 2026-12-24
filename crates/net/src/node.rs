@@ -45,7 +45,6 @@ const COMMAND_QUEUE: usize = 4096;
 const ASSET_STALL: Duration = Duration::from_secs(30);
 /// Join without a relay when none answers for this long.
 #[cfg(not(target_family = "wasm"))]
-const HOME_RELAY_TIMEOUT: Duration = Duration::from_secs(10);
 /// Give up on asking one member how large an asset is.
 const SIZE_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -178,7 +177,6 @@ impl Node {
             RelayChoice::Disabled => RelayMode::Disabled,
         };
         #[cfg(not(target_family = "wasm"))]
-        let relayed = !matches!(relay_mode, RelayMode::Disabled);
         let mut builder = match &config.lookup_service {
             Some(url) => Endpoint::builder(presets::Minimal)
                 .address_lookup(iroh::address_lookup::PkarrPublisher::builder(url.clone()))
@@ -193,14 +191,6 @@ impl Node {
             .bind()
             .await
             .map_err(|err| SpawnError(format!("{err:#}")))?;
-        // Members remember the address we give them when we meet, and put it in
-        // their invites. Outside a browser there is one from the start, but
-        // without the relay, through which alone browsers can reach us.
-        #[cfg(not(target_family = "wasm"))]
-        if relayed {
-            // Without a network, joining goes on and is retried by the mesh.
-            let _ = timeout(HOME_RELAY_TIMEOUT, endpoint.online()).await;
-        }
 
         let session = rand::random();
         let (commands, command_rx) = mpsc::channel(COMMAND_QUEUE);

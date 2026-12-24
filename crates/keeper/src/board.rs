@@ -442,10 +442,10 @@ impl Keep {
                 told = Some(keeping.clone());
             }
             // Without a relay, whoever is here was reached directly.
-            let reached = match state {
-                _ if outdated => State::Outdated,
-                state if members.is_empty() => state,
-                _ => State::Online,
+            let reached = if members.is_empty() {
+                state
+            } else {
+                State::Online
             };
             self.show(reached, &members);
             tokio::select! {
@@ -674,7 +674,12 @@ impl Keep {
         let record = lock(&self.context.record);
         let document_bytes = self.copy.journal.size();
         let status = Status {
-            state,
+            // Also between two visits, whatever else is going on.
+            state: if record.outdated {
+                State::Outdated
+            } else {
+                state
+            },
             title: record.title.clone(),
             changed_at: record.changed_at,
             people,
