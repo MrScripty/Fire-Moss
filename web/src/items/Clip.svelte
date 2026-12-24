@@ -9,7 +9,7 @@
 
   /** Playing, pausing and seeking happen for everyone on the board at once. */
   const { item }: { item: MediaItem } = $props();
-  const { assets, board } = getWorkspace();
+  const { assets, board, comments } = getWorkspace();
   /** Correcting less than this while playing would be heard as a stutter. */
   const MAX_DRIFT_S = 0.4;
   const MAX_PAUSED_DRIFT_S = 0.05;
@@ -29,14 +29,67 @@
   /** Where to go once the picture at the previous position is ready. */
   let wanted: number | null = null;
 
+  /** Set while this person looks at a comment, without moving the clip for others. */
+  const alone = $derived(comments.momentFor(item.id));
+  let aloneAt: number | null = null;
+
+  let root: HTMLElement | undefined = $state();
+  let line: HTMLElement | undefined = $state();
+  let track = $state.raw<{ x: number; y: number; w: number } | null>(null);
+  let aspect = $state(0);
+  $effect(() => {
+    if (!root || !line) return;
+    const [outer, inner] = [root, line];
+    const observer = new ResizeObserver(() => {
+      const { offsetLeft, offsetTop, offsetWidth: w, offsetHeight } = inner;
+      const y = offsetTop - outer.offsetTop + offsetHeight / 2;
+      track = { x: offsetLeft - outer.offsetLeft, y, w };
+    });
+    observer.observe(outer);
+    observer.observe(inner);
+    return () => observer.disconnect();
+  });
+  $effect(() =>
+    comments.describe(item.id, {
+      time: () => media?.currentTime ?? 0,
+      ...(aspect && { aspect }),
+      ...(track && duration > 0 && { track: { ...track, duration } }),
+    }),
+  );
+
   // Compared by value: other edits to the item must not disturb playback.
   const shared = $derived(JSON.stringify(item.playback));
-  const playing = $derived(item.playback.playing && !ended);
+  const playing = $derived(alone ? alone.playing : item.playback.playing && !ended);
 
   $effect(() => {
     void shared;
-    if (media && duration > 0) follow(media);
+    if (!media || duration === 0) return;
+    if (alone) goAlone(media, alone);
+    else {
+      aloneAt = null;
+      follow(media);
+    }
   });
+
+  function goAlone(
+    element: HTMLMediaElement,
+    { time, playing: wanted }: { time: number; playing: boolean },
+  ) {
+    ended = false;
+    if (aloneAt !== time) {
+      aloneAt = time;
+      position = time;
+      seek(element, Math.min(time, duration));
+    }
+    if (!wanted) element.pause();
+    else {
+      element.play().catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+        console.warn('Could not play the clip', error);
+        comments.playAlone(false);
+      });
+    }
+  }
 
   function follow(element: HTMLMediaElement) {
     const target = playbackPosition(item.playback, Date.now());
@@ -68,6 +121,10 @@
 
   /** Everyone's picture follows the timeline while it is dragged. */
   function scrub(to: number) {
+    if (alone) {
+      comments.playAlone(false, to);
+      return;
+    }
     scrubbing ??= { resume: playing };
     ended = false;
     position = to;
@@ -93,6 +150,7 @@
   onDestroy(stopSharingSoon);
 
   function release(to: number) {
+    if (alone) return;
     const resume = scrubbing?.resume ?? playing;
     scrubbing = null;
     stopSharingSoon();
@@ -106,7 +164,8 @@
   }
 
   function toggle() {
-    if (blocked && media) follow(media);
+    if (alone) comments.playAlone(!alone.playing);
+    else if (blocked && media) follow(media);
     else share(!playing, ended || position >= duration ? 0 : position);
   }
 
@@ -124,19 +183,26 @@
       if (wanted !== null) seek(element, wanted);
       else if (!scrubbing) position = element.currentTime;
     },
-    onended: () => (ended = true),
+    onended: () => {
+      if (alone) comments.playAlone(false);
+      else ended = true;
+    },
   };
 </script>
 
 <AssetGate asset={item.asset} bytes={item.bytes} name={item.name}>
   {#snippet children()}
-    <div class="card clip {item.type}">
+    <div class="card clip {item.type}" bind:this={root}>
       {#if item.type === 'video'}
         <video
           bind:this={media}
           src={assets.url(item.asset, item.mime)}
           preload="auto"
           playsinline
+          onloadedmetadata={({ currentTarget }) => {
+            const { videoWidth: w, videoHeight: h } = currentTarget as HTMLVideoElement;
+            aspect = h > 0 ? w / h : 0;
+          }}
           {...events}
         ></video>
       {:else}
@@ -153,6 +219,7 @@
           <Icon name={playing && !blocked ? 'pause' : 'play'} size={18} />
         </button>
         <input
+          bind:this={line}
           type="range"
           min="0"
           max={duration || 1}

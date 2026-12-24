@@ -217,6 +217,9 @@
       </button>
     {/if}
 
+    {#if only && workspace.comments.canWrite}
+      {@render action('Comment (Ctrl+Alt+M)', 'comment', () => workspace.comments.startHere())}
+    {/if}
     {@render action('Duplicate', 'copy', () => {
       board.checkpoint();
       workspace.select(board.duplicate([...selection], 24));

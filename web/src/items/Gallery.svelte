@@ -12,7 +12,7 @@
   /** Pictures, video and models show one at a time; sounds and files are a list. */
   const { item }: { item: GalleryItem } = $props();
   const workspace = getWorkspace();
-  const { board } = workspace;
+  const { board, comments } = workspace;
   /** Height of the strip below the picture. */
   const BAR = 40;
 
@@ -20,7 +20,7 @@
   const index = $derived(
     Math.max(
       0,
-      item.members.findIndex(({ id }) => id === item.current),
+      item.members.findIndex(({ id }) => id === comments.memberOn(item)),
     ),
   );
   const current = $derived(item.members[index]);
@@ -34,7 +34,26 @@
   function turn(by: number) {
     const count = item.members.length;
     const next = item.members[(index + by + count) % count];
-    if (next) board.turnTo(item.id, next.id);
+    if (next) show(next.id);
+  }
+
+  /** For everyone, also when a comment made this person look at another one alone. */
+  function show(member: string) {
+    comments.rejoin();
+    board.turnTo(item.id, member);
+  }
+
+  let scrolled = $state(0);
+  $effect(() => comments.describe(item.id, { scroll: { x: 0, y: scrolled } }));
+
+  /** Brings the row that a comment is about into sight. */
+  function keepRowInView(wanted: boolean) {
+    return (row: HTMLElement) => {
+      const list = row.parentElement;
+      if (!wanted || !list) return;
+      const [top, bottom] = [row.offsetTop - list.offsetTop, list.clientHeight - row.offsetHeight];
+      list.scrollTop = Math.min(top, Math.max(list.scrollTop, top - bottom));
+    };
   }
 
   /** Keeps the current one in sight when there are more than fit. */
@@ -67,9 +86,16 @@
 
 <div class={['card gallery', { chosen: workspace.selection.has(item.id) }]}>
   {#if listed}
-    <ul {@attach ownScroll(workspace.selection.has(item.id))}>
+    <ul
+      onscroll={(event) => (scrolled = event.currentTarget.scrollTop)}
+      {@attach ownScroll(workspace.selection.has(item.id))}
+    >
       {#each item.members as member (member.id)}
-        <li class={member.type}>
+        <li
+          class={member.type}
+          data-member={member.id}
+          {@attach keepRowInView(comments.isAbout(member.id))}
+        >
           <div class="entry">
             {#if member.type === 'audio'}
               <Clip item={member} />
@@ -82,7 +108,7 @@
       {/each}
     </ul>
   {:else if current}
-    <div class="shown" style:height="{place.h}px">
+    <div class="shown" data-member={current.id} style:height="{place.h}px">
       {#key current.id}
         {#if current.type === 'image'}
           <Picture item={current} whole />
@@ -117,7 +143,7 @@
             aria-label="Show {member.name}, {place + 1} of {item.members.length}"
             title={member.name}
             aria-current={member.id === current.id}
-            onclick={() => board.turnTo(item.id, member.id)}
+            onclick={() => show(member.id)}
             {@attach keepInView(member.id === current.id)}
           >
             {#if url}<img src={url} alt="" draggable="false" />{:else}{place + 1}{/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { NoteItem } from '../lib/board/items';
   import { getWorkspace } from '../lib/context';
   import { ownScroll } from '../lib/scroll';
@@ -20,11 +21,12 @@
    */
   const { item, active }: { item: NoteItem; active: boolean } = $props();
   const workspace = getWorkspace();
-  const { board, people } = workspace;
+  const { board, comments, people } = workspace;
 
   const HEAD = 34;
   const ROW = 24;
   const MIN_COLUMN = 72;
+  const EDIT_LINE = 32;
   /** Carries formulas between cells; other programs get the results. */
   const CELLS_TYPE = 'application/x-fire-moss-cells';
 
@@ -73,6 +75,19 @@
   $effect(() => {
     const last = { row: item.rows - 1, column: item.columns - 1 };
     if (cursor.row > last.row || cursor.column > last.column) moveTo(cursor);
+  });
+
+  // Comments on cells follow the cells.
+  let scrolled = $state.raw({ x: 0, y: 0 });
+  $effect(() =>
+    comments.describe(item.id, {
+      scroll: scrolled,
+      cells: { head: HEAD, row: ROW, column: columnWidth, top: active ? EDIT_LINE : 0 },
+    }),
+  );
+  $effect(() => {
+    const commented = parseRef(comments.cellFor(item.id) ?? '');
+    if (commented) untrack(() => reveal(commented));
   });
 
   function moveTo({ row, column }: Cell, extend = false) {
@@ -325,6 +340,7 @@
   <div
     class="body"
     bind:this={body}
+    onscroll={() => (scrolled = { x: body.scrollLeft, y: body.scrollTop })}
     {@attach ownScroll(active || workspace.selection.has(item.id))}
     {onpointerdown}
     {onpointermove}
