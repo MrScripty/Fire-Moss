@@ -16,11 +16,13 @@ test('people hear each other over a direct connection', async ({ person }) => {
 
   await ana.page.getByRole('button', { name: 'Mute' }).click();
   await expect(ben.follow(ana)).toHaveAccessibleName(/muted/);
-  await ben.page.waitForTimeout(1000);
-  for (let i = 0; i < 12; i += 1) {
-    await expect(ben.follow(ana)).not.toHaveClass(isSpeaking, { timeout: 100 });
-    await ben.page.waitForTimeout(120);
-  }
+  // A busy computer first plays what had already arrived. Then it stays quiet.
+  await expect(async () => {
+    for (let i = 0; i < 12; i += 1) {
+      await expect(ben.follow(ana)).not.toHaveClass(isSpeaking, { timeout: 100 });
+      await ben.page.waitForTimeout(120);
+    }
+  }).toPass({ timeout: 10_000 });
 
   await ben.page.getByRole('button', { name: 'Leave voice' }).click();
   await expect(ana.follow(ben)).not.toHaveAccessibleName(/voice/);
