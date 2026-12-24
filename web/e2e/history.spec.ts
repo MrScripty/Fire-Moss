@@ -42,6 +42,23 @@ async function write(person: Person, text: string, x: number, y: number) {
   await person.page.keyboard.press('Escape');
 }
 
+/** How many moments a browser holds. */
+const filesOf = ({ page }: Person) =>
+  page.evaluate(
+    () =>
+      new Promise<number>((resolve, reject) => {
+        const opening = indexedDB.open('fire-moss-moments');
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const count = opening.result.transaction('moments').objectStore('moments').count();
+          count.onsuccess = () => {
+            opening.result.close();
+            resolve(count.result);
+          };
+        };
+      }),
+  );
+
 test('one deletes everything, and another brings it back with its files', async ({ person }) => {
   const [ana, ben] = await together(person);
   await write(ana, 'The plan', 300, 250);
@@ -124,7 +141,7 @@ test('looking at a moment stays private while the others work on', async ({ pers
 
   // None of these reach the board.
   const before = await items(ben).evaluateAll((all) => all.map((each) => each.outerHTML));
-  await past(ana).getByRole('checkbox').click();
+  await expect(past(ana).getByRole('checkbox')).toBeDisabled();
   await past(ana).focus();
   await ana.page.keyboard.press('Control+a');
   await ana.page.keyboard.press('Delete');
@@ -186,32 +203,91 @@ test('moments are named, renamed, stepped through and deleted', async ({ person 
   await ana.page.keyboard.press('Enter');
   await expect(list.getByRole('button', { name: 'Look at The very first' })).toBeVisible();
 
-  const saved = () =>
-    ana.page.evaluate(
-      () =>
-        new Promise<number>((resolve, reject) => {
-          const opening = indexedDB.open('fire-moss-moments');
-          opening.onerror = () => reject(opening.error);
-          opening.onsuccess = () => {
-            const count = opening.result.transaction('moments').objectStore('moments').count();
-            count.onsuccess = () => {
-              opening.result.close();
-              resolve(count.result);
-            };
-          };
-        }),
-    );
-  expect(await saved()).toBe(2);
+  expect(await filesOf(ana)).toBe(2);
   await list.getByRole('button', { name: /^Delete The very first/ }).click();
   await list.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(list.getByRole('button', { name: /^Look at/ })).toHaveCount(1);
   // Its file no longer takes up space, and the board and the other moment are as they were.
-  await expect.poll(saved).toBe(1);
+  await expect.poll(() => filesOf(ana)).toBe(1);
   await expect(items(ana)).toHaveCount(2);
   await ana.page.reload();
   await expect(items(ana)).toHaveCount(2);
   await look(ana, 'Second draft');
   await expect(past(ana).getByText('Two')).toBeVisible();
+});
+
+test('someone who may only look sees earlier moments, and history survives a new link', async ({
+  person,
+}) => {
+  const ana = await person('Ana');
+  await ana.startBoard();
+  await write(ana, 'One', 300, 300);
+  await ana.addFiles([picture('one.png'), picture('two.png')]);
+  await expect(items(ana)).toHaveCount(3);
+  await ana.page.keyboard.press('Escape');
+  const [from, to] = await Promise.all(
+    ['one.png', 'two.png'].map(async (name) => {
+      const box = (await ana.board.getByRole('img', { name }).boundingBox())!;
+      return [box.x + box.width / 2, box.y + box.height / 2] as [number, number];
+    }),
+  );
+  await ana.drag(from!, to!);
+  await expect(items(ana)).toHaveCount(2);
+  await save(ana, 'First draft');
+  await panel(ana).getByRole('button', { name: 'Close' }).click();
+  const vera = await person('Vera');
+  await vera.join(await ana.inviteLink('Can only look'));
+  await expect(items(vera)).toHaveCount(2);
+  await write(ana, 'Two', 300, 600);
+  await expect(items(vera)).toHaveCount(3);
+
+  const list = await openPanel(vera);
+  await expect(list.getByRole('button', { name: 'Look at First draft' })).toBeVisible();
+  await expect(list.getByRole('textbox')).toHaveCount(0);
+  await expect(list.getByRole('button', { name: /^(Rename|Delete)/ })).toHaveCount(0);
+  await look(vera, 'First draft');
+  await expect(view(vera).getByText('1 added since')).toBeVisible();
+  // Turning a page is private here, so everyone may, and nothing else.
+  const page = (place: number) =>
+    past(vera).getByRole('button', { name: new RegExp(`, ${place} of 2$`) });
+  await expect(page(2)).toHaveAttribute('aria-current', 'true');
+  await page(1).click();
+  await expect(page(1)).toHaveAttribute('aria-current', 'true');
+  await expect(vera.board.getByRole('button', { name: /, 2 of 2$/ })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  await expect(past(vera).getByRole('button', { name: /^Take/ })).toHaveCount(0);
+  await past(vera).getByText('One').click();
+  await past(vera).locator('[data-item]').first().focus();
+  await vera.page.keyboard.press('Enter');
+  await expect(view(vera).getByRole('button', { name: /Bring|Pick/ })).toHaveCount(0);
+  await expect(view(vera).getByText('Click items')).toHaveCount(0);
+  await view(vera).getByRole('button', { name: 'Back to the board' }).click();
+
+  // The board gets another id in each browser, and its moments follow.
+  await ana.page.getByRole('button', { name: 'Invite' }).click();
+  await ana.page.getByRole('button', { name: 'Replace the link' }).click();
+  await ana.page
+    .getByRole('dialog', { name: 'Replace the link?' })
+    .getByRole('button', { name: 'Replace the link' })
+    .click();
+  await expect(vera.page.getByText('Ana replaced the link to this board')).toBeVisible();
+  await ana.page.reload();
+  await expect(items(ana)).toHaveCount(3);
+  // Only an invite says where Ana can be found now.
+  await vera.page.goto(await ana.inviteLink('Can only look'));
+  await vera.sees(ana);
+  await save(ana, 'Second draft');
+  await expect.poll(() => filesOf(vera)).toBe(2);
+  // Both browsers still know that nothing else needs the file from before.
+  await panel(ana)
+    .getByRole('button', { name: /^Delete First draft/ })
+    .click();
+  await panel(ana).getByRole('button', { name: 'Delete', exact: true }).click();
+  for (const someone of [ana, vera]) await expect.poll(() => filesOf(someone)).toBe(1);
+  await look(vera, 'Second draft');
+  await expect(past(vera).getByText('Two')).toBeVisible();
 });
 
 test('a saved copy of the board brings its history and the files of it', async ({ person }) => {

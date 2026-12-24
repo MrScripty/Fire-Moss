@@ -40,7 +40,9 @@ stay until someone deletes them, up to 100 or 200 MB. Naming an automatic one ke
 
 **Only files of moments are ever removed from the browser.** They have a database of their own, and nothing that removes
 files can reach the one with people's files. All boards in a browser share it, so each file is noted with its board, and
-stays when a second board lists it too. Each file starts with the id of its moment. A file without it is not kept there,
+stays when a second board lists it too. When the link of a board is replaced, the board gets another id. Its files are
+then recognised by the ids it had before, which are noted before anything else happens, so closing the page halfway
+does no harm. Each file starts with the id of its moment. A file without it is not kept there,
 so that nobody can have a picture removed by listing it as a moment.
 
 **Looking at a moment means looking at another board.** It is made from the file, connected to nothing and frozen. The
@@ -62,6 +64,10 @@ what someone types at that moment merges. It is one step for undo. Some things s
 Bringing back a gallery brings back what was in it. Lines that let go when an item was deleted hold on to it again,
 unless they were moved or connected since.
 
+**People who may only look see the history too.** They hold the files, so that a moment does not go when an editor
+leaves, but keep, name, delete and bring back nothing. They do not count when people take turns. Pages of a gallery and
+clips, which they cannot operate on the open board, work in an earlier one, as nobody else notices.
+
 **What comes in a moment is not trusted.** Unpacking stops at 32 MB, and the number of parts is checked before Yjs reads
 them. Items go through the same decoders as those of the open board.
 
@@ -75,7 +81,7 @@ them. Items go through the same decoders as those of the open board.
 
 ## Consequences
 
-- Any member can delete moments, or write false ones, as with everything on a board. History protects from mistakes, not
+- Anyone who can edit can delete moments, or write false ones, as with everything on a board. History protects from mistakes, not
   from someone who wants to do harm. A copy of the board does.
 - Everyone who has the board open downloads its moments, a few KB to a few MB each. Files that people added are only
   downloaded when someone looks at them, so an old moment can miss a picture that nobody here has any more.
