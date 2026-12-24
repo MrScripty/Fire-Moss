@@ -304,6 +304,10 @@ test('removing someone leaves the others where they are', async ({ person }) => 
   const friend = await person('Friend');
   await friend.join(old);
   await expect(friend.page.getByRole('alert')).toContainText(LOST);
+  // The two can still meet on the board that was left, and both are told.
+  await friend.sees(mallory);
+  await expect(friend.page.getByRole('alert')).toContainText(LOST);
+  await expect(mallory.page.getByRole('alert')).toContainText(LOST);
 
   // Everything Cleo had is stored under the new link, also when alone.
   await goAway(ana, [cleo]);

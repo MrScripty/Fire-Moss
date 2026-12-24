@@ -1,19 +1,21 @@
 <script lang="ts">
   import { getWorkspace } from '../lib/context';
 
-  /** Stays for as long as it is true: whoever reads this is cut off from the others. */
+  /**
+   * Stays for as long as it is true, also when someone else is here: others with
+   * the old link can still meet, and would all work on a board that was left.
+   */
   const workspace = getWorkspace();
-  const shown = $derived(workspace.outdated && workspace.people.others.size === 0);
 </script>
 
-{#if shown}
+{#if workspace.outdated}
   <div class="place panel" role="alert">
     <strong>Your link to this board was replaced</strong>
     <p>
-      You no longer see what others change{workspace.canEdit
+      People with the new link carry on without you: you do not see what they change{workspace.canEdit
         ? ', and they do not see what you change'
-        : ''}. To join them again, ask someone on the board for the new link. Your copy stays in
-      this browser.
+        : ''}. To join them again, ask one of them for the new link. Your copy stays in this
+      browser.
     </p>
   </div>
 {/if}
