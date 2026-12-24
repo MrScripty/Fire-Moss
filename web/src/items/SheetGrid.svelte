@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { NoteItem } from '../lib/board/items';
-  import { getWorkspace } from '../lib/context';
+  import { getSurroundings } from '../lib/context';
   import { ownScroll } from '../lib/scroll';
   import { CellError, moveFormula, Sheet, show } from '../lib/sheet/formula';
   import {
@@ -20,7 +20,7 @@
    * input methods, copying and pasting all work as in any other field.
    */
   const { item, active }: { item: NoteItem; active: boolean } = $props();
-  const workspace = getWorkspace();
+  const workspace = getSurroundings();
   const { board, comments, people } = workspace;
 
   const HEAD = 34;

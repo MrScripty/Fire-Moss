@@ -9,11 +9,11 @@
   import Picture from '../items/Picture.svelte';
   import Screen from '../items/Screen.svelte';
   import { isFileLike, type FileLikeType, type Item } from '../lib/board/items';
-  import { getWorkspace } from '../lib/context';
+  import { getSurroundings } from '../lib/context';
   import VersionTab from './versions/VersionTab.svelte';
 
   const { item }: { item: Item } = $props();
-  const workspace = getWorkspace();
+  const workspace = getSurroundings();
 
   const PLURALS: Record<FileLikeType, string> = {
     image: 'pictures',

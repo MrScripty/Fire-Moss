@@ -1,10 +1,10 @@
 <script lang="ts">
   import { isLine, type ShapeItem } from '../lib/board/items';
-  import { getWorkspace } from '../lib/context';
+  import { getSurroundings } from '../lib/context';
   import TextEditor from './TextEditor.svelte';
 
   const { item }: { item: ShapeItem } = $props();
-  const workspace = getWorkspace();
+  const workspace = getSurroundings();
   const PADDING = 8;
   /** How much of a shape's width and height its label can use. */
   const ROOM: Partial<Record<ShapeItem['shape'], number>> = { ellipse: 0.72, diamond: 0.56 };

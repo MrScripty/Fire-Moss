@@ -1,6 +1,6 @@
 import type { ModelScene } from '../models/viewer';
 import type { ModelView } from '../models/view';
-import type { Comments } from './comments.svelte';
+import type { ItemComments } from '../context';
 import type { Thread } from './thread';
 
 /** Looking for what is in front of a spot takes long for detailed models. */
@@ -11,7 +11,7 @@ const REST_MS = 90;
  * at rest which of them are on the far side. Returns how to stop.
  */
 export function watchSpots(
-  comments: Comments,
+  comments: ItemComments,
   item: string,
   scene: ModelScene,
   view: ModelView,

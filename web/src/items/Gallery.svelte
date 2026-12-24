@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
   import type { FileLike, GalleryItem } from '../lib/board/items';
-  import { getWorkspace } from '../lib/context';
+  import { getSurroundings } from '../lib/context';
   import { ownScroll } from '../lib/scroll';
   import VersionTab from '../components/versions/VersionTab.svelte';
   import Clip from './Clip.svelte';
@@ -12,7 +12,7 @@
 
   /** Pictures, video and models show one at a time; sounds and files are a list. */
   const { item }: { item: GalleryItem } = $props();
-  const workspace = getWorkspace();
+  const workspace = getSurroundings();
   const { board, canEdit, comments } = workspace;
   /** Height of the strip below the picture. */
   const BAR = 40;

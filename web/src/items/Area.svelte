@@ -1,13 +1,13 @@
 <script lang="ts">
   import type { AreaItem } from '../lib/board/items';
-  import { getWorkspace } from '../lib/context';
+  import { getSurroundings } from '../lib/context';
 
   /**
    * The region itself. Only its edge can be taken hold of, so that everything
    * works inside as it does on the open board. The title is in AreaTitles.
    */
   const { item }: { item: AreaItem } = $props();
-  const workspace = getWorkspace();
+  const workspace = getSurroundings();
   const { camera } = workspace;
   const EDGE_PX = 12;
 

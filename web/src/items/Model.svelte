@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
   import type { ModelItem } from '../lib/board/items';
-  import { getWorkspace } from '../lib/context';
+  import { getSurroundings } from '../lib/context';
   import type { ModelScene } from '../lib/models/viewer';
   import type { ModelView } from '../lib/models/view';
   import { watchSpots } from '../lib/comments/spots';
@@ -9,7 +9,7 @@
 
   /** Everyone sees the model from the same angle. */
   const { item }: { item: ModelItem } = $props();
-  const workspace = getWorkspace();
+  const workspace = getSurroundings();
 
   let canvas: HTMLCanvasElement | undefined = $state();
   let scene = $state.raw<ModelScene | null>(null);

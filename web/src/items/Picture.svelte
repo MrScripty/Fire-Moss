@@ -1,11 +1,11 @@
 <script lang="ts">
   import type { ImageItem } from '../lib/board/items';
-  import { getWorkspace } from '../lib/context';
+  import { getSurroundings } from '../lib/context';
   import AssetGate from './AssetGate.svelte';
 
   /** In a gallery the picture keeps its shape; by itself, the item decides. */
   const { item, whole = false }: { item: ImageItem; whole?: boolean } = $props();
-  const { assets, comments } = getWorkspace();
+  const { assets, comments } = getSurroundings();
   let aspect = $state(0);
   $effect(() => (aspect ? comments.describe(item.id, { aspect }) : undefined));
   /** A later version can have another shape, but keeps the place of the first. */

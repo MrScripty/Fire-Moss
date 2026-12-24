@@ -6,6 +6,8 @@
   import CommentsPanel from './comments/CommentsPanel.svelte';
   import Invitation from './comments/Invitation.svelte';
   import GeneratePanel from './GeneratePanel.svelte';
+  import HistoryPanel from './history/HistoryPanel.svelte';
+  import PastView from './history/PastView.svelte';
   import LinkedAsk from './linked/LinkedAsk.svelte';
   import Notices from './Notices.svelte';
   import OutdatedNotice from './OutdatedNotice.svelte';
@@ -24,10 +26,17 @@
   let generating = $state(false);
   let search: SearchPanel;
   // svelte-ignore state_referenced_locally
-  const { comments } = props.workspace;
-  // Both are in the same place, so the one opened last wins.
+  const { comments, history } = props.workspace;
+  // All are in the same place, so the one opened last wins.
   $effect(() => {
-    if (comments.panel) generating = false;
+    if (!comments.panel) return;
+    generating = false;
+    history.panel = false;
+  });
+  $effect(() => {
+    if (!history.panel) return;
+    generating = false;
+    comments.panel = false;
   });
 </script>
 
@@ -46,6 +55,7 @@
     onGenerate={() => {
       generating = !generating;
       comments.panel = false;
+      history.panel = false;
     }}
   />
   {#if generating}
@@ -53,6 +63,12 @@
   {/if}
   {#if comments.panel}
     <CommentsPanel />
+  {/if}
+  {#if history.panel}
+    <HistoryPanel />
+  {/if}
+  {#if history.past}
+    <PastView past={history.past} />
   {/if}
   <Invitation />
   {#if props.workspace.versionsOf}
