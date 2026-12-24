@@ -436,14 +436,15 @@ export class Comments {
     else this.#pending = { id, name, until: Date.now() + PENDING_MS };
   }
 
-  /** Goes along, unless that would tear someone away from what they are writing. */
+  /** Goes along, unless that would tear someone away from what they are writing or presenting. */
   #answer(id: string, name: string): void {
     // The line of a clip or a checkbox can hold the focus long after it was used.
     const typing = document.activeElement?.matches(
       'input:not([type=range], [type=checkbox], [type=radio]), textarea, select, [contenteditable]',
     );
     const dialog = document.querySelector('dialog[open]') !== null;
-    if (this.#workspace.active !== null || this.draft || typing || dialog) {
+    const presenting = this.#workspace.presenting.active;
+    if (this.#workspace.active !== null || this.draft || typing || dialog || presenting) {
       this.invited = { id, name };
       return;
     }

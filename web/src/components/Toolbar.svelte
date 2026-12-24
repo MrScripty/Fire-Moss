@@ -87,7 +87,7 @@
   </button>
 {/snippet}
 
-<div class="dock">
+<div class="dock" data-panel="bottom">
   {#if box || line || workspace.tool === 'pen'}
     <div class="panel" role="toolbar" aria-label="Drawing options">
       {#if box}
