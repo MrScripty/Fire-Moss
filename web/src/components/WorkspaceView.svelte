@@ -10,6 +10,7 @@
   import PastView from './history/PastView.svelte';
   import LinkedAsk from './linked/LinkedAsk.svelte';
   import Notices from './Notices.svelte';
+  import OfferStatus from './offers/OfferStatus.svelte';
   import OutdatedNotice from './OutdatedNotice.svelte';
   import PresenterView from './PresenterView.svelte';
   import SearchPanel from './SearchPanel.svelte';
@@ -54,6 +55,14 @@
     {generating}
     onGenerate={() => {
       generating = !generating;
+      comments.panel = false;
+      history.panel = false;
+    }}
+  />
+  <OfferStatus
+    panelOpen={generating}
+    onOpen={() => {
+      generating = true;
       comments.panel = false;
       history.panel = false;
     }}

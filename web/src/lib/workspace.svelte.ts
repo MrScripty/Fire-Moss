@@ -43,6 +43,7 @@ import type { Format } from './markdown/format';
 import { Links } from './net/links';
 import { Session, loadNetworking } from './net/session';
 import { loadSettings } from './net/settings';
+import { Offers } from './offers/offers.svelte';
 import { Presenting } from './presenting/presenting.svelte';
 import { Pumas } from './pumas/pumas.svelte';
 import { boardUrl } from './route';
@@ -121,6 +122,7 @@ export class Workspace {
   /** What can be found on this board. Features add what is theirs. */
   readonly search = new Search();
   readonly linked: Linked;
+  readonly offers: Offers;
   /** The item whose content, rather than the item itself, takes input. */
   active = $state<string | null>(null);
   online = $state(false);
@@ -174,7 +176,12 @@ export class Workspace {
     this.board.author = profile.name;
     this.#view = new BoardView(board);
     this.linked = new Linked(this);
-    this.#stop.push(() => this.linked.close(), ...owned);
+    this.offers = new Offers(this);
+    this.#stop.push(
+      () => this.offers.close(),
+      () => this.linked.close(),
+      ...owned,
+    );
     this.#watchBoard();
     this.#watchSession();
     this.comments = new Comments(this);
