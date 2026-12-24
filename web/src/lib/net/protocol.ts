@@ -24,6 +24,8 @@ export type Control =
   /** A chunk of a stroke that is still being drawn. */
   | { t: 'stroke'; id: string; color: string; size: number; points: number[] }
   | { t: 'stroke-end'; id: string }
+  /** Asks everyone to come and look at a comment. */
+  | { t: 'show-comment'; id: string }
   /** The last screen picture was shown, so the next one may be sent. */
   | { t: 'frame-shown' };
 
@@ -109,6 +111,10 @@ function decodeControl(data: Uint8Array): Control | null {
     case 'stroke-end': {
       const id = text(value.id, 64);
       return id ? { t: 'stroke-end', id } : null;
+    }
+    case 'show-comment': {
+      const id = text(value.id, 64);
+      return id ? { t: 'show-comment', id } : null;
     }
     case 'frame-shown':
       return { t: 'frame-shown' };

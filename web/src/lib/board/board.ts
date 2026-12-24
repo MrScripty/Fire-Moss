@@ -58,6 +58,8 @@ const MAX_TITLE = 120;
 export class Board {
   readonly doc: Y.Doc;
   readonly undo: Y.UndoManager;
+  /** Told which items are about to be deleted, while they can still be found. */
+  leaving: ((ids: ReadonlySet<string>) => void) | null = null;
   #items: Y.Map<Y.Map<unknown>>;
   #meta: Y.Map<unknown>;
 
@@ -201,6 +203,7 @@ export class Board {
 
   /** Leaves lines where they are when an item they hold on to goes away. */
   #release(gone: ReadonlySet<string>): void {
+    this.leaving?.(gone);
     for (const [id, entry] of [...this.#items]) {
       if (gone.has(id) || !(entry instanceof Y.Map)) continue;
       const lost = (['from', 'to'] as const).filter((end) => gone.has(String(entry.get(end))));
@@ -305,7 +308,10 @@ export class Board {
         for (const member of item.type === 'gallery' ? item.members : [item as FileLike]) {
           join(member);
         }
-        if (item.type === 'gallery') this.#items.delete(item.id);
+        if (item.type === 'gallery') {
+          this.leaving?.(new Set([item.id]));
+          this.#items.delete(item.id);
+        }
       }
       const first = added[0]!;
       const shown = first.type === 'gallery' ? first.members[0]?.id : first.id;

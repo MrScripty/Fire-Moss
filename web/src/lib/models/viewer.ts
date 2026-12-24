@@ -13,8 +13,11 @@ import {
   MeshStandardMaterial,
   PMREMGenerator,
   PerspectiveCamera,
+  Raycaster,
   Scene,
   Sphere,
+  Vector2,
+  Vector3,
   WebGLRenderer,
   type Material,
   type Object3D,
@@ -25,14 +28,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import type { ModelFormat } from '../board/items';
+import type { Point } from '../canvas/geometry';
+import { cameraAt, FIELD_OF_VIEW, type ModelBounds, type ModelView, type Vector } from './view';
 
-export interface ModelView {
-  yaw: number;
-  pitch: number;
-  distance: number;
-}
-
-const FIELD_OF_VIEW = 40;
 const MAX_PIXELS = 2048;
 
 let shared: { renderer: WebGLRenderer; environment: Texture } | undefined;
@@ -52,10 +50,13 @@ export class ModelScene {
   #scene = new Scene();
   #camera = new PerspectiveCamera(FIELD_OF_VIEW);
   #radius: number;
+  readonly bounds: ModelBounds;
 
   private constructor(model: Object3D) {
     const bounds = new Box3().setFromObject(model).getBoundingSphere(new Sphere());
     this.#radius = bounds.radius || 1;
+    const { x, y, z } = bounds.center;
+    this.bounds = { center: { x, y, z }, radius: this.#radius };
     const centred = new Group();
     centred.add(model);
     centred.position.copy(bounds.center).negate();
@@ -71,29 +72,55 @@ export class ModelScene {
   }
 
   render(canvas: HTMLCanvasElement, width: number, height: number, view: ModelView): void {
-    const w = Math.max(1, Math.min(MAX_PIXELS, Math.round(width)));
-    const h = Math.max(1, Math.min(MAX_PIXELS, Math.round(height)));
+    // Shrunk in both directions alike, or the picture would be distorted.
+    const scale = Math.min(1, MAX_PIXELS / width, MAX_PIXELS / height);
+    const w = Math.max(1, Math.round(width * scale));
+    const h = Math.max(1, Math.round(height * scale));
     const { renderer } = getRenderer();
     renderer.setSize(w, h, false);
-
-    const fit = this.#radius / Math.sin((FIELD_OF_VIEW * Math.PI) / 360);
-    const distance = fit * view.distance * Math.max(1, h / w);
-    const flat = Math.cos(view.pitch) * distance;
-    this.#camera.position.set(
-      Math.sin(view.yaw) * flat,
-      Math.sin(view.pitch) * distance,
-      Math.cos(view.yaw) * flat,
-    );
-    this.#camera.lookAt(0, 0, 0);
-    this.#camera.aspect = w / h;
-    this.#camera.near = distance / 100;
-    this.#camera.far = distance + this.#radius * 10;
-    this.#camera.updateProjectionMatrix();
+    this.#aim(view, w / h);
     renderer.render(this.#scene, this.#camera);
 
     canvas.width = w;
     canvas.height = h;
     canvas.getContext('2d')?.drawImage(renderer.domElement, 0, 0);
+  }
+
+  #aim(view: ModelView, aspect: number): void {
+    const { x, y, z, length } = cameraAt(view, this.#radius, aspect);
+    this.#camera.position.set(x, y, z);
+    this.#camera.lookAt(0, 0, 0);
+    this.#camera.aspect = aspect;
+    this.#camera.near = length / 100;
+    this.#camera.far = length + this.#radius * 10;
+    this.#camera.updateProjectionMatrix();
+    this.#camera.updateMatrixWorld();
+    this.#scene.updateMatrixWorld();
+  }
+
+  /** The point of the model that is seen at a place in the picture, from 0 to 1. */
+  pick(at: Point, view: ModelView, aspect: number): Vector | null {
+    this.#aim(view, aspect);
+    const ray = new Raycaster();
+    ray.setFromCamera(new Vector2(at.x * 2 - 1, 1 - at.y * 2), this.#camera);
+    const [hit] = ray.intersectObject(this.#scene, true);
+    if (!hit) return null;
+    const { center } = this.bounds;
+    const { x, y, z } = hit.point;
+    return { x: x + center.x, y: y + center.y, z: z + center.z };
+  }
+
+  /** Whether a part of the model is in front of the spot. */
+  hides(spot: Vector, view: ModelView, aspect: number): boolean {
+    this.#aim(view, aspect);
+    const { center, radius } = this.bounds;
+    const from = this.#camera.position.clone();
+    const towards = new Vector3(spot.x - center.x, spot.y - center.y, spot.z - center.z).sub(from);
+    // Short of the spot itself, which lies on the surface.
+    const reach = towards.length() - radius * 0.01;
+    if (reach <= 0) return false;
+    const ray = new Raycaster(from, towards.normalize(), 0, reach);
+    return ray.intersectObject(this.#scene, true).length > 0;
   }
 
   dispose(): void {
