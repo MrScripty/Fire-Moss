@@ -80,8 +80,8 @@ describe('presence', () => {
     presenting: null,
     following: null,
   });
-  const person = (network: Network, id: string) => {
-    const member = network.join(id);
+  const person = (network: Network, id: string, canEdit = true) => {
+    const member = network.join(id, canEdit);
     return { member, people: new People(new Y.Doc(), member, presence(id)) };
   };
 
@@ -128,7 +128,16 @@ describe('presence', () => {
     expect(a.people.others.size).toBe(0);
     expect(a.people.keepers.get('attic')).toEqual({ name: 'attic', missing: 1, full: false });
     expect(a.people.awareness.getStates().size).toBe(1);
+    expect(a.people.keeping).toHaveLength(1);
     network.disconnect('a', 'attic');
     expect(a.people.keepers.size).toBe(0);
+
+    // Nobody takes the board from a keeper that may only look.
+    const shed = person(network, 'shed', false);
+    shed.people.awareness.setLocalState({ keeper: { name: 'shed', missing: 0, full: false } });
+    network.connect('a', 'shed');
+    vi.advanceTimersByTime(100);
+    expect(a.people.keepers.has('shed')).toBe(true);
+    expect(a.people.keeping).toEqual([]);
   });
 });

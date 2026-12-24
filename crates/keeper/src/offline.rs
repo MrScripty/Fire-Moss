@@ -47,18 +47,17 @@ pub fn list(folder: &Path) -> io::Result<Vec<Found>> {
 }
 
 pub fn add(folder: &Path, link: &Link) -> Result<Added, KeeperError> {
-    let secret = &link.invite.secret;
-    let known = list(folder)?.into_iter().find(|board| {
-        let invite = board.record.invite();
-        invite.is_some_and(|invite| invite.secret == *secret)
-    });
+    let key = &link.invite.key;
+    let id = key.room_id();
+    let known = list(folder)?
+        .into_iter()
+        .find(|board| board.id == id || board.record.knows(key));
     if let Some(mut board) = known {
         let new = !board.record.kept;
         board.record.update(link);
         board.record.save(&boards(folder).join(&board.id))?;
         return Ok(Added { id: board.id, new });
     }
-    let id = secret.room_id();
     let path = boards(folder).join(&id);
     folder::create_private(&path)?;
     Record::new(link, String::new()).save(&path)?;

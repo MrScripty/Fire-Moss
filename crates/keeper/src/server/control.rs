@@ -323,6 +323,7 @@ fn board(listed: &Listed) -> Value {
         "state": match status.state {
             State::Online => "online",
             State::Connecting => "connecting",
+            State::Outdated => "outdated",
             State::Stopped => "stopped",
         },
         "added_at": listed.added_at,

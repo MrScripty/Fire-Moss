@@ -120,3 +120,50 @@ test('the command line and the page show the same boards', async ({ person }) =>
   await expect(stranger.page.getByRole('heading', { name: 'Boards' })).toBeHidden();
   stranger.problems.length = 0; // The browser logs the refusal as well.
 });
+
+test('a keeper gets the new link only from someone who wants that', async ({ person }) => {
+  test.slow();
+  const ana = await person('Ana');
+  await ana.startBoard();
+  await ana.page.getByLabel('Board name').fill('Shed');
+  const old = await ana.inviteLink('Can edit');
+  await keeper.command('add', old);
+  const kept = ana.page.getByText('Kept online by the attic');
+  await expect(kept).toBeVisible();
+
+  // Viewers see that it is kept online, but have nothing that a keeper could use.
+  const vera = await person('Vera');
+  await vera.join(await ana.inviteLink('Can only look'));
+  await expect(vera.page.getByText('Kept online by the attic')).toBeVisible();
+  await vera.page.getByRole('button', { name: 'Invite' }).click();
+  await expect(vera.page.getByText('The link works at any time')).toBeVisible();
+  await expect(vera.page.getByRole('button', { name: /online on this computer/ })).toHaveCount(0);
+  await vera.page.close();
+
+  await ana.page.getByRole('button', { name: 'Invite' }).click();
+  await ana.page.getByRole('button', { name: 'Replace the link' }).click();
+  const replacing = ana.page.getByRole('dialog', { name: 'Replace the link?' });
+  await expect(replacing.getByRole('checkbox', { name: 'the attic' })).toBeChecked();
+  await replacing.getByRole('button', { name: 'Replace the link' }).click();
+  await expect(ana.page.getByText('The old link no longer works')).toBeVisible();
+  await ana.page.getByLabel('Board name').fill('Shed, locked');
+  const link = await ana.inviteLink('Can edit');
+  expect(link).not.toBe(old);
+  await expect.poll(() => keeper.command('list')).toMatch(/online .* Shed, locked$/);
+  await expect(kept).toBeVisible();
+
+  const ben = await person('Ben');
+  await ben.join(link);
+  await ana.sees(ben);
+  await ana.page.getByRole('button', { name: 'Invite' }).click();
+  await ana.page.getByRole('button', { name: 'Remove Ben' }).click();
+  const removing = ana.page.getByRole('dialog', { name: 'Remove Ben?' });
+  // It could be his.
+  await expect(removing.getByRole('checkbox', { name: 'the attic' })).not.toBeChecked();
+  await removing.getByRole('button', { name: 'Remove Ben' }).click();
+  await expect(ana.page.getByText('Ben no longer has access')).toBeVisible();
+  await expect(kept).toHaveCount(0);
+  await expect.poll(() => keeper.command('list')).toMatch(/outdated .* Shed, locked\n.*replaced/);
+  const control = await controlPage(ana);
+  await expect(control.getByText('Waiting for the new link')).toBeVisible();
+});

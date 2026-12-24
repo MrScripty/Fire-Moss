@@ -12,7 +12,9 @@ use fire_moss_keeper::{
     link::{Link, Route},
     protocol::{Message, Who, decode_presence},
 };
-use fire_moss_net::{Invite, Node, NodeConfig, NodeEvent, RelayChoice, RoomSecret};
+use fire_moss_net::{
+    Invite, Node, NodeConfig, NodeEvent, RelayChoice, Role, RoomMemory, RoomSecret,
+};
 use iroh::{EndpointId, SecretKey};
 use iroh_blobs::Hash;
 use tokio::task::JoinHandle;
@@ -43,7 +45,8 @@ impl Member {
     pub async fn join(invite: Invite) -> Self {
         let config = NodeConfig {
             secret_key: SecretKey::generate(),
-            room: invite.secret,
+            room: invite.key,
+            memory: RoomMemory::default(),
             bootstrap: invite.peers,
             relay: RelayChoice::Disabled,
             lookup_service: None,
@@ -66,11 +69,15 @@ impl Member {
     }
 
     pub fn link(&self) -> Link {
+        self.link_for(Role::Editor)
+    }
+
+    pub fn link_for(&self, role: Role) -> Link {
         Link {
             page: "https://mrscripty.github.io/Fire-Moss/"
                 .parse()
                 .expect("an address"),
-            invite: self.node.invite(),
+            invite: self.node.invite(role).expect("may give that away"),
             route: Route {
                 relay: None,
                 isolated: true,
@@ -153,7 +160,7 @@ async fn take_part(
                     .expect("others")
                     .retain(|(peer, _)| *peer != gone);
             }
-            NodeEvent::Message { peer, data } => match Message::decode(&data) {
+            NodeEvent::Message { peer, data, .. } => match Message::decode(&data) {
                 Some(Message::SyncUpdate(update)) => {
                     let taken = document.lock().expect("a document").apply(&update);
                     taken.expect("a change that can be read");

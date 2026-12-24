@@ -46,11 +46,36 @@ const MAX_DOCUMENT: u64 = 32 * 1000 * 1000;
 const MAX_BROKEN: u32 = 3;
 const MAX_PEERS: usize = 8;
 
+/// Told about boards whose link does not let the keeper edit.
+pub const LOOK_ONLY: &str = "This keeper may only look at the board. It has a copy, but nobody can get the board from it. Add a link that can edit to change that.";
+
+/// How to wait for the new link when it was replaced without telling us.
+///
+/// We may be meant to stay, and have been away at the time. Then only an editor
+/// can tell us, and at first there may be none. Meanwhile we do not stay in the
+/// room of the old link, where we would keep alive what should be over.
+#[derive(Debug, Clone, Copy)]
+pub struct Visits {
+    pub length: Duration,
+    pub pause: Duration,
+}
+
+impl Default for Visits {
+    fn default() -> Self {
+        Self {
+            length: Duration::from_secs(60),
+            pause: Duration::from_secs(15 * 60),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum State {
     #[default]
     Connecting,
     Online,
+    /// The link was replaced, and we do not have the new one.
+    Outdated,
     /// Only the copy is here.
     Stopped,
 }
@@ -76,6 +101,7 @@ pub struct Settings {
     pub budget: Arc<Budget>,
     /// What others see this keeper as.
     pub name: watch::Receiver<String>,
+    pub visits: Visits,
 }
 
 /// A board that is being kept. Ends when it is stopped or dropped.
@@ -95,6 +121,7 @@ impl Board {
             record,
             budget,
             name,
+            visits,
         } = settings;
         let status = watch::Sender::new(Status {
             title: record.title.clone(),
@@ -119,6 +146,7 @@ impl Board {
                     budget,
                     name,
                     status,
+                    visits,
                 },
                 tidied,
                 stopped,
@@ -140,7 +168,7 @@ impl Board {
 
     /// An invite that others can use right now, if we are in the room.
     pub fn invite(&self) -> Option<fire_moss_net::Invite> {
-        lock(&self.room).as_ref().map(|room| room.invite())
+        lock(&self.room).as_ref().map(|room| room.own_invite())
     }
 
     /// Lets go of the files that are no longer on the board.
@@ -172,6 +200,7 @@ struct Context {
     budget: Arc<Budget>,
     name: watch::Receiver<String>,
     status: watch::Sender<Status>,
+    visits: Visits,
 }
 
 /// What is told as a problem, for as long as it lasts.
@@ -192,7 +221,7 @@ async fn run(context: Context, mut tidy: mpsc::Receiver<Tidy>, mut stopped: watc
             Ok(copy) => break copy,
             Err(err) => problems.saving = Some(format!("Could not read the saved copy: {err}")),
         }
-        let texts = problems.texts(&Files::default(), 0);
+        let texts = problems.texts(&lock(&context.record).clone(), &Files::default(), 0);
         context
             .status
             .send_modify(|status| status.problems = texts.clone());
@@ -206,6 +235,7 @@ async fn run(context: Context, mut tidy: mpsc::Receiver<Tidy>, mut stopped: watc
         copy,
         problems,
         files: Files::default(),
+        unsaved: false,
     };
     // Each round is one time in the room. Normally there is only one.
     loop {
@@ -218,6 +248,8 @@ async fn run(context: Context, mut tidy: mpsc::Receiver<Tidy>, mut stopped: watc
         let room = lock(&keeping.context.room).take();
         if let Some(room) = room {
             room.leave().await;
+            // The link may have been replaced in the last moment.
+            keeping.follow(&room);
         }
         let Some(wait) = again else {
             break;
@@ -273,6 +305,8 @@ struct Keep {
     copy: Saved,
     problems: Problems,
     files: Files,
+    /// Whether the record has changed in a way that must not be lost.
+    unsaved: bool,
 }
 
 /// Someone who is here.
@@ -286,7 +320,7 @@ impl Keep {
     /// Joins the room and stays. Returns when to try again.
     async fn join(&mut self, tidy: &mut mpsc::Receiver<Tidy>) -> Option<Duration> {
         let record = lock(&self.context.record).clone();
-        let (Some(invite), Some(key)) = (record.invite(), record.key()) else {
+        let (Some(membership), Some(key)) = (record.membership(), record.key()) else {
             unreachable!("checked when it was loaded");
         };
         let store = match self.open_store().await {
@@ -296,12 +330,10 @@ impl Keep {
                 return Some(TRY_AGAIN);
             }
         };
-        let mut known = record.peers.clone();
-        known.extend(invite.peers);
         let joined = Room::join(RoomConfig {
             key,
-            secret: invite.secret,
-            peers: known.clone(),
+            membership,
+            peers: record.known(),
             route: record.route(),
             store: store.clone(),
         });
@@ -331,13 +363,13 @@ impl Keep {
             tidy: passed_on,
             report: report.clone(),
         };
-        let stay = self.stay(&room, known, &wanted, &joined, report.subscribe());
+        let stay = self.stay(&room, &wanted, &joined, report.subscribe());
         tokio::pin!(stay);
         let copying = copier.run();
         tokio::pin!(copying);
         loop {
             tokio::select! {
-                () = &mut stay => return Some(TRY_AGAIN),
+                again = &mut stay => return Some(again),
                 () = &mut copying => return Some(TRY_AGAIN),
                 Some(asked) = tidy.recv() => {
                     // If it is full, tidying up is about to happen already.
@@ -376,14 +408,14 @@ impl Keep {
         }
     }
 
+    /// Takes part until there is a reason to leave. Returns when to come back.
     async fn stay(
         &mut self,
         room: &Room,
-        known: Vec<iroh::EndpointAddr>,
         wanted: &watch::Sender<BTreeSet<Hash>>,
         joined: &watch::Sender<u64>,
         mut report: watch::Receiver<Files>,
-    ) {
+    ) -> Duration {
         let mut members: HashMap<EndpointId, Member> = HashMap::new();
         let mut state = State::Connecting;
         let mut told = None;
@@ -391,7 +423,8 @@ impl Keep {
         let mut save = steady(SAVE);
         let mut save_record = steady(SAVE_RECORD);
         let mut look_for_members = steady(LOOK_FOR_MEMBERS);
-        let mut look = Look::default();
+        let mut look = Later::default();
+        let mut give_up = Later::default();
         let mut name = self.context.name.clone();
         loop {
             let keeping = Keeping {
@@ -399,28 +432,34 @@ impl Keep {
                 missing: self.files.missing,
                 full: self.files.refused.is_some(),
             };
-            if told.as_ref() != Some(&keeping) {
+            let outdated = lock(&self.context.record).outdated;
+            if outdated {
+                give_up.within(self.context.visits.length);
+                told = None;
+            } else if told.as_ref() != Some(&keeping) {
                 // Fails only when the room is closed, which ends this soon.
                 let _ = room.announce(None, &keeping);
                 told = Some(keeping.clone());
             }
             // Without a relay, whoever is here was reached directly.
-            let reached = if members.is_empty() {
-                state
-            } else {
-                State::Online
+            let reached = match state {
+                _ if outdated => State::Outdated,
+                state if members.is_empty() => state,
+                _ => State::Online,
             };
             self.show(reached, &members);
             tokio::select! {
                 event = room.next() => match event {
-                    None => return,
+                    None => return TRY_AGAIN,
                     Some(Event::Online(online)) => {
                         state = if online { State::Online } else { State::Connecting };
                     }
                     Some(Event::Joined(peer)) => {
                         members.insert(peer, Member::default());
-                        let _ = room.announce(Some(peer), &keeping);
-                        self.compare(room, Some(peer));
+                        if !outdated {
+                            let _ = room.announce(Some(peer), &keeping);
+                            self.compare(room, Some(peer));
+                        }
                         joined.send_modify(|count| *count += 1);
                         self.remember_members(room);
                     }
@@ -428,15 +467,28 @@ impl Keep {
                         members.remove(&peer);
                     }
                     Some(Event::Full) => self.problems.full = true,
+                    Some(Event::Moved) => {
+                        self.follow(room);
+                        give_up = Later::default();
+                        if outdated {
+                            self.compare(room, None);
+                        }
+                    }
+                    Some(Event::Outdated) => {
+                        lock(&self.context.record).outdated = true;
+                        self.save_record();
+                    }
+                    // What is said under an old link is not the board any more.
+                    Some(Event::Message(..)) if outdated => {}
                     Some(Event::Message(peer, message)) => {
                         let member = members.entry(peer).or_default();
                         if self.receive(room, peer, member, message) {
-                            look.soon();
+                            look.within(LOOK);
                         }
                     }
                 },
                 () = look.due() => {
-                    look = Look::default();
+                    look = Later::default();
                     let assets = self.copy.document.assets();
                     wanted.send_if_modified(|wanted| {
                         let changed = *wanted != assets;
@@ -445,11 +497,18 @@ impl Keep {
                     });
                     lock(&self.context.record).title = self.copy.document.title();
                 }
-                _ = compare.tick(), if !members.is_empty() => self.compare(room, None),
-                _ = save.tick() => self.save(),
+                () = give_up.due() => return self.context.visits.pause,
+                _ = compare.tick(), if !members.is_empty() && !outdated => self.compare(room, None),
+                _ = save.tick() => {
+                    self.save();
+                    if self.unsaved {
+                        self.save_record();
+                    }
+                }
                 _ = save_record.tick() => self.save_record(),
                 _ = look_for_members.tick(), if members.is_empty() => {
-                    room.look_for(known.clone());
+                    let known = lock(&self.context.record).known();
+                    room.look_for(known);
                 }
                 Ok(()) = report.changed() => {
                     self.files = report.borrow_and_update().clone();
@@ -469,7 +528,7 @@ impl Keep {
     ) -> bool {
         match message {
             Message::SyncUpdate(update) => {
-                if member.broken >= MAX_BROKEN || !room.may_edit(peer) {
+                if member.broken >= MAX_BROKEN {
                     return false;
                 }
                 match self.take_in(&update) {
@@ -482,6 +541,8 @@ impl Keep {
                     }
                 }
             }
+            // Nobody takes changes from those who may only look.
+            Message::SyncState(_) if !room.may_edit() => {}
             Message::SyncState(snapshot) => {
                 let missing = block_in_place(|| self.copy.document.missing_from(&snapshot));
                 if let Ok(Some(update)) = missing {
@@ -562,11 +623,30 @@ impl Keep {
         let record = lock(&self.context.record).clone();
         if let Err(err) = block_in_place(|| record.save(&self.context.folder)) {
             self.problems.saving = Some(cannot_save(&err));
+            self.unsaved = true;
+        } else {
+            self.unsaved = false;
         }
     }
 
-    fn remember_members(&self, room: &Room) {
+    /// Keeps up with a link that was replaced. Without the new one there would
+    /// be no way back, so it is written down at once.
+    fn follow(&mut self, room: &Room) {
+        {
+            let mut record = lock(&self.context.record);
+            record.follow(&room.membership());
+            // Nobody needs to look for those who were shut out.
+            let belong = room.belong();
+            record.peers.retain(|peer| belong.contains(&peer.id));
+        }
+        self.save_record();
+    }
+
+    /// They are what makes it possible to follow, so they are saved soon.
+    fn remember_members(&mut self, room: &Room) {
+        self.unsaved = true;
         let mut record = lock(&self.context.record);
+        record.follow(&room.membership());
         let mut peers = room.members();
         let here: HashSet<EndpointId> = peers.iter().map(|peer| peer.id).collect();
         peers.extend(
@@ -601,7 +681,7 @@ impl Keep {
             keepers,
             document_bytes,
             files: self.files.clone(),
-            problems: self.problems.texts(&self.files, document_bytes),
+            problems: self.problems.texts(&record, &self.files, document_bytes),
         };
         drop(record);
         self.context.status.send_if_modified(|shown| {
@@ -622,8 +702,16 @@ impl Keep {
 }
 
 impl Problems {
-    fn texts(&self, files: &Files, document_bytes: u64) -> Vec<String> {
+    fn texts(&self, record: &Record, files: &Files, document_bytes: u64) -> Vec<String> {
         let mut texts = Vec::new();
+        if record.outdated {
+            texts.push(
+                "The link to this board was replaced, and this keeper was not given the new one. It looks for it now and then. If you have the new link, add it, and stop keeping this copy.".into(),
+            );
+        }
+        if !record.may_edit() {
+            texts.push(LOOK_ONLY.into());
+        }
         texts.extend(self.saving.clone());
         texts.extend(self.joining.clone());
         texts.extend(self.files.clone());
@@ -674,13 +762,13 @@ fn cannot_save(err: &io::Error) -> String {
     format!("Could not save the board: {err}. The keeper tries again.")
 }
 
-/// Delays a look at the document until a burst of changes is over.
+/// Something to do later, once, however often it is asked for until then.
 #[derive(Default)]
-struct Look(Option<Instant>);
+struct Later(Option<Instant>);
 
-impl Look {
-    fn soon(&mut self) {
-        self.0.get_or_insert_with(|| Instant::now() + LOOK);
+impl Later {
+    fn within(&mut self, time: Duration) {
+        self.0.get_or_insert_with(|| Instant::now() + time);
     }
 
     async fn due(&self) {

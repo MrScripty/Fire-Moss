@@ -49,6 +49,11 @@ impl Message {
         }
     }
 
+    /// Whether only editors may send this. The browser's list is `CHANGES_BOARD`.
+    pub fn changes_board(&self) -> bool {
+        matches!(self, Self::SyncUpdate(_))
+    }
+
     /// Asks members to offer a file that they may have saved but not loaded.
     pub fn asset_wanted(hash: Hash) -> Self {
         let text = json!({ "t": "asset-wanted", "hash": hash.to_hex() }).to_string();

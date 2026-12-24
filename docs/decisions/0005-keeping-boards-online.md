@@ -30,6 +30,23 @@ since undo or an older version may need them. At the limit the keeper takes no m
 
 **The key of each board's member is kept**, so that links that name the keeper work after a restart.
 
+**It follows the board to a new link** ([decision 4](0004-who-can-do-what.md)). The new secret and the list of
+members are written in one step, before anything else is done with them. Names of the rooms that earlier links
+led to are kept, so that adding an old link finds the board instead of starting a second copy.
+
+**Whoever replaces the link decides about each keeper by name.** The dialog lists them, ticked when only the link
+is replaced, and not ticked when someone is removed: it may be that person's computer, and whoever runs a
+keeper can copy its link.
+
+**When it is told that the link was replaced, but not given the new one, it leaves.** Viewers say so to everyone
+with an old link, also to those who are to stay, because only editors can pass on the new one. So the keeper
+waits a minute for an editor, then leaves and looks again every 15 minutes. While it waits it neither gives
+nor takes anything: under the old link it would keep alive a board that is over.
+
+**With a look-only link it makes a copy and says that it cannot do more.** Members take changes only from
+editors, so nobody could get the board from it, and it is not shown as keeping the board online. Adding a
+link that can edit changes that without a second copy. The website always hands over a link that can edit.
+
 It waits for its relay before it meets anyone. Members pass on the address they were given, and browsers can
 use only the relay in it. Invites no longer contain IP addresses where relays are used: a keeper would
 otherwise tell everyone who gets the link where its owner lives.
@@ -62,7 +79,9 @@ this computer:
   gets hold of its folder.
 - Any member can claim to be a keeper. It gains nothing by it, but "Kept online" is only as true as the
   member who says it.
-- A keeper passes on whatever members do, including deletions. It is not a backup.
+- Someone with a look-only link and a modified program can send a keeper away by saying that the link was
+  replaced. It says so on its page, and keeping the board again brings it back.
+- A keeper passes on whatever editors do, including deletions. It is not a backup.
 - It speaks no WebRTC, so browsers receive files from it through a relay.
 - Stored files are checked when they arrive and when they are sent, not in between.
 - Each board has its own connection and its own database. At most 64 are kept at a time.

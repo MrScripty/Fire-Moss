@@ -108,6 +108,7 @@ function describe(board) {
 function present(board) {
   if (board.state === 'stopped') return 'Not kept online. The copy is still here.';
   if (board.state === 'connecting') return 'Connecting';
+  if (board.state === 'outdated') return 'Waiting for the new link';
   const here = board.people.length ? `${list.format(board.people)} here now` : 'Nobody else here';
   const others = board.keepers.length ? `, also kept by ${list.format(board.keepers)}` : '';
   return `Online. ${here}${others}`;

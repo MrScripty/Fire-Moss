@@ -22,6 +22,12 @@ export function decodeKeeper(state: unknown): Keeper | null {
   return { name, missing, full: state.keeper.full === true };
 }
 
+/** How a keeper is called among people, for example when it is away. */
+export function contactName({ name }: Keeper): string {
+  const mark = ' (keeper)';
+  return name.slice(0, MAX_NAME - mark.length) + mark;
+}
+
 /** Names what keeps the board online, such as "Ana's computer and attic". */
 export function keptBy(keepers: Iterable<Keeper>): string {
   const names = [...new Set([...keepers].map(({ name }) => name))].sort();

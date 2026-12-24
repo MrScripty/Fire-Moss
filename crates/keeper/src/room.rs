@@ -3,12 +3,15 @@
 //! Everything about invites, membership and what someone may do goes through
 //! here, so that the rest of the keeper does not depend on how rooms work.
 
-use std::sync::Mutex;
+use std::{collections::HashSet, sync::Mutex};
 
 pub use fire_moss_net::{AssetError, SpawnError};
-use fire_moss_net::{Node, NodeConfig, NodeEvent, RelayChoice, RoomSecret, SendError};
+use fire_moss_net::{
+    Invite, Node, NodeConfig, NodeEvent, RelayChoice, Role, RoomKey, RoomMemory, SendError,
+};
 use iroh::{EndpointAddr, EndpointId, SecretKey};
 use iroh_blobs::{Hash, api::Store};
+use tracing::debug;
 
 use crate::{
     link::Route,
@@ -18,9 +21,17 @@ use crate::{
 /// n0's address lookup, which the browsers use as well.
 const LOOKUP: &str = "https://dns.iroh.link/pkarr";
 
+/// What makes us a member. Both parts belong together, and contain secrets.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Membership {
+    pub key: RoomKey,
+    /// Who else is one, and the keys from before the link was replaced.
+    pub memory: RoomMemory,
+}
+
 pub struct RoomConfig {
     pub key: SecretKey,
-    pub secret: RoomSecret,
+    pub membership: Membership,
     /// Members to look for first.
     pub peers: Vec<EndpointAddr>,
     pub route: Route,
@@ -35,6 +46,11 @@ pub enum Event {
     Message(EndpointId, Message),
     /// Someone could not join because too many are here.
     Full,
+    /// The link was replaced, and we are to stay. See [`Room::membership`].
+    Moved,
+    /// Someone says that the link was replaced, and that they may not tell us
+    /// the new one. Only editors can, so another member still might.
+    Outdated,
 }
 
 pub struct Room {
@@ -47,14 +63,15 @@ impl Room {
     pub async fn join(config: RoomConfig) -> Result<Self, SpawnError> {
         let RoomConfig {
             key,
-            secret,
+            membership,
             peers,
             route,
             store,
         } = config;
         let node = Node::spawn(NodeConfig {
             secret_key: key,
-            room: secret,
+            room: membership.key,
+            memory: membership.memory,
             bootstrap: peers,
             relay: match &route.relay {
                 Some(url) => RelayChoice::Custom(url.clone()),
@@ -81,21 +98,37 @@ impl Room {
                 NodeEvent::PeerUp { peer, .. } => return Some(Event::Joined(peer)),
                 NodeEvent::PeerDown(peer) => return Some(Event::Left(peer)),
                 NodeEvent::RoomFull => return Some(Event::Full),
-                NodeEvent::Message { peer, data } => {
-                    if let Some(message) = Message::decode(&data) {
-                        return Some(Event::Message(peer, message));
+                NodeEvent::Moved { .. } => return Some(Event::Moved),
+                NodeEvent::LinkReplaced => return Some(Event::Outdated),
+                NodeEvent::Message { peer, role, data } => match Message::decode(&data) {
+                    // Nobody else holds back a viewer with a modified program.
+                    Some(message) if message.changes_board() && role != Role::Editor => {
+                        debug!(peer = %peer.fmt_short(), "ignored a change by a viewer");
                     }
-                }
+                    Some(message) => return Some(Event::Message(peer, message)),
+                    None => {}
+                },
                 // Only voices.
                 NodeEvent::Datagram { .. } => {}
             }
         }
     }
 
-    /// Whether changes from this member count.
-    pub fn may_edit(&self, _peer: EndpointId) -> bool {
-        // Everyone who has the invite may edit.
-        true
+    /// Whether others take the board from us.
+    pub fn may_edit(&self) -> bool {
+        self.node.role() == Role::Editor
+    }
+
+    /// What to remember for joining again.
+    pub fn membership(&self) -> Membership {
+        loop {
+            let key = self.own_invite().key;
+            let memory = self.node.memory();
+            // The link may be replaced between the two.
+            if self.own_invite().key == key {
+                return Membership { key, memory };
+            }
+        }
     }
 
     /// Sends to one member, or to all.
@@ -115,7 +148,16 @@ impl Room {
 
     /// The members that are here, for finding the board again.
     pub fn members(&self) -> Vec<EndpointAddr> {
-        self.node.peer_addrs()
+        let belong = self.belong();
+        let mut here = self.node.peer_addrs();
+        here.retain(|peer| belong.contains(&peer.id));
+        here
+    }
+
+    /// Everyone who has not been shut out, whether or not they are here.
+    pub fn belong(&self) -> HashSet<EndpointId> {
+        let members = self.node.members();
+        members.into_iter().map(|member| member.id).collect()
     }
 
     /// Looks for members again. Without the lookup service nothing else would,
@@ -136,9 +178,11 @@ impl Room {
         self.node.store_asset(hash, size, |_| {}).await
     }
 
-    /// An invite that names us and members who are here.
-    pub fn invite(&self) -> fire_moss_net::Invite {
-        self.node.invite()
+    /// An invite that names us and members who are here. It lets others do
+    /// what we may do.
+    pub fn own_invite(&self) -> Invite {
+        let invite = self.node.invite(self.node.role());
+        invite.expect("everyone may give away as much as they have")
     }
 
     /// Leaves, and closes the store.

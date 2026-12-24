@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KeeperError, answerTo, keepOnline } from '../src/lib/keeper/api';
-import { decodeKeeper, keptBy, keptState } from '../src/lib/keeper/presence';
+import { contactName, decodeKeeper, keptBy, keptState } from '../src/lib/keeper/presence';
 
 describe('presence of a keeper', () => {
   it('is read from what it says about itself', () => {
@@ -24,6 +24,9 @@ describe('presence of a keeper', () => {
       { name: 'attic', missing: 0, full: false },
       { name: 'office', missing: 3, full: false },
     ];
+    expect(contactName(attic)).toBe('attic (keeper)');
+    // Longer names would not be read back from storage.
+    expect(contactName({ ...attic, name: 'x'.repeat(40) })).toHaveLength(40);
     expect(keptBy([office, attic, attic])).toBe('attic and office');
     expect(keptState([office, attic])).toContain('at any time');
     expect(keptState([office])).toContain('still copying 3 files');

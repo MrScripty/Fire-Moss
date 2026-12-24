@@ -59,7 +59,9 @@
       Anyone with this link can see the board, save its files and join the voice chat, but not
       change anything.
     {/if}
-    Someone who can edit needs to have the board open for a new person to receive its contents.
+    {#if people.keeping.length === 0}
+      Someone who can edit needs to have the board open for a new person to receive its contents.
+    {/if}
   </p>
   <label class="field">
     <span>Invite link</span>
@@ -101,7 +103,7 @@
       </div>
     </section>
   {/if}
-  {#if shown}<KeepOnline {link} />{/if}
+  {#if shown && (canEdit || people.keeping.length > 0)}<KeepOnline />{/if}
 </dialog>
 
 {#if canEdit}

@@ -12,7 +12,7 @@ use tokio::sync::watch;
 use tracing::warn;
 
 use crate::{
-    board::{self, Board, State, Status},
+    board::{self, Board, State, Status, Visits},
     budget::{Budget, Share},
     folder,
     link::{self, Link, LinkError},
@@ -140,6 +140,7 @@ impl Keeper {
                         record,
                         budget: budget.clone(),
                         name: name.subscribe(),
+                        visits: Visits::default(),
                     });
                     boards.insert(id.to_owned(), Entry::Kept(board));
                 }
@@ -186,20 +187,22 @@ impl Keeper {
             record,
             budget: self.budget.clone(),
             name: self.name.subscribe(),
+            visits: Visits::default(),
         }))
     }
 
     /// Keeps a board from now on. `title` is shown until the board has arrived.
     pub async fn add(&self, link: &Link, title: &str) -> Result<Added, KeeperError> {
         let mut boards = self.boards.lock().await;
-        let secret = &link.invite.secret;
-        let known = boards.iter().find_map(|(id, entry)| {
+        let key = &link.invite.key;
+        let id = key.room_id();
+        let known = boards.iter().find_map(|(known, entry)| {
             let record = match entry {
                 Entry::Kept(board) => board.record(),
                 Entry::Stopped { record, .. } => Record::clone(record),
             };
-            let same = record.invite().is_some_and(|known| known.secret == *secret);
-            same.then(|| (id.clone(), record, matches!(entry, Entry::Kept(_))))
+            let same = *known == id || record.knows(key);
+            same.then(|| (known.clone(), record, matches!(entry, Entry::Kept(_))))
         });
         if let Some((id, mut record, kept)) = known {
             if !kept {
@@ -207,13 +210,22 @@ impl Keeper {
                 record.save(&self.board_folder(&id))?;
                 let entry = self.start(&id, record);
                 boards.insert(id.clone(), entry);
+            } else if record.update(link)
+                && let Some(Entry::Kept(board)) = boards.remove(&id)
+            {
+                // Joins again as what the link makes us.
+                let mut record = board.stop().await;
+                record.update(link);
+                let saved = record.save(&self.board_folder(&id));
+                let entry = self.start(&id, record);
+                boards.insert(id.clone(), entry);
+                saved?;
             }
             return Ok(Added { id, new: !kept });
         }
         if boards.len() >= MAX_BOARDS {
             return Err(KeeperError::TooMany);
         }
-        let id = secret.room_id();
         let folder = self.board_folder(&id);
         folder::create_private(&folder)?;
         let record = Record::new(link, title.trim().chars().take(120).collect());
@@ -249,6 +261,8 @@ impl Keeper {
         };
         let mut record = Record::clone(record);
         record.kept = true;
+        // The person wants to try, so it is worth a try.
+        record.outdated = false;
         record.save(&self.board_folder(id))?;
         let entry = self.start(id, record);
         boards.insert(id.to_owned(), entry);
@@ -374,7 +388,7 @@ impl Keeper {
     pub fn ask(&self, origin: &str, link: Link, title: &str) -> Result<String, KeeperError> {
         let mut asks = self.asks.lock().unwrap_or_else(PoisonError::into_inner);
         let ticket = secret();
-        let same = |ask: &Ask| ask.origin == origin && ask.link.invite.secret == link.invite.secret;
+        let same = |ask: &Ask| ask.origin == origin && ask.link.invite.key == link.invite.key;
         // Asking again replaces the question, whose page may be gone.
         asks.retain(|ask| !same(ask));
         if asks.len() >= MAX_ASKS {

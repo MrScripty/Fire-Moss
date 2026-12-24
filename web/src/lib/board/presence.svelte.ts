@@ -168,8 +168,12 @@ function readClaims(update: Uint8Array): Claim[] {
 export class People {
   /** Everyone else, by endpoint id. */
   readonly others = new SvelteMap<string, Person>();
-  /** Apps that keep the board online, by endpoint id. They are not people. */
+  /** Apps that have a copy of the board, by endpoint id. They are not people. */
   readonly keepers = new SvelteMap<string, Keeper>();
+  /** Those of them that others can get the board from. Nobody takes it from a viewer. */
+  readonly keeping: Keeper[] = $derived(
+    [...this.keepers].filter(([peer]) => this.#channel.isEditor(peer)).map(([, keeper]) => keeper),
+  );
   readonly awareness: Awareness;
   #channel: Channel;
   /** Which Yjs client each peer speaks for. */

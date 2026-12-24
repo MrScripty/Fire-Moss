@@ -20,7 +20,7 @@
   let files: FilesDialog;
   let present: PresentDialog;
 
-  const keepers = $derived([...people.keepers.values()]);
+  const keepers = $derived(people.keeping);
   const crowd = $derived([...people.others]);
   const status = $derived.by(() => {
     if (crowd.length === 1) return '1 other person here';

@@ -119,7 +119,7 @@ members see "Kept online by" and its name in the top bar.
    start it. Until there is a first release, build it with
    `cargo build --profile keeper -p fire-moss-keeper`; it is then in `target/keeper`.
 2. Its page opens in your browser. Leave the app itself running.
-3. On a board, choose **Invite → Keep online**, and agree on the keeper's page. Or paste an invite link
+3. On a board, choose **Invite → Keep online**, and agree on the keeper's page. Or paste a link that can edit
    there, which also works when the keeper runs on another computer.
 
 The programs are not signed, so your system warns about them the first time. macOS says that it cannot
@@ -139,6 +139,9 @@ What to know about it:
   deletes them.
 - It keeps the newest state, not a history, and passes on deletions like everyone else does. It is no
   replacement for **Board settings → Save a copy**.
+- If someone replaces the link of a board, they choose which keepers go on. One that was left out says so on
+  its page. Add the new link there if you have it.
+- With a link that can only look, the keeper makes a copy for you, but others cannot get the board from it.
 - Files from a keeper come through a relay unless another member has them too, so large ones take longer.
 
 It also does what the [Pumas helper](#generating-with-pumas-library) does, on the same address, so you need

@@ -10,6 +10,7 @@ use std::{
 use clap::{Args, Parser, Subcommand};
 use fire_moss_keeper::{
     autostart::Autostart,
+    board::LOOK_ONLY,
     folder,
     keeper::{Keeper, OpenError},
     link::Link,
@@ -18,6 +19,7 @@ use fire_moss_keeper::{
     pumas::{Endpoint, Pumas, Registry},
     server::{self, Context, DEFAULT_PORT, PUBLISHED_ORIGIN},
 };
+use fire_moss_net::Role;
 use serde_json::{Value, json};
 use tokio::time::timeout;
 
@@ -165,13 +167,16 @@ async fn start(cli: Cli) -> Result<(), String> {
             } else {
                 link
             };
+            let parsed = Link::parse(&link).map_err(|err| err.to_string())?;
+            if parsed.invite.key.role() == Role::Viewer {
+                println!("{LOOK_ONLY}");
+            }
             if let Some(local) = running(&folder)? {
                 let order = json!({ "link": link });
                 let answer = local.post("/api/boards", &order).await?;
                 print(answer.get("new") == Some(&Value::Bool(true)));
             } else {
-                let link = Link::parse(&link).map_err(|err| err.to_string())?;
-                let added = offline::add(&folder, &link).map_err(|err| err.to_string())?;
+                let added = offline::add(&folder, &parsed).map_err(|err| err.to_string())?;
                 print(added.new);
                 println!("It is not running now. Start it with: fire-moss-keeper run");
             }

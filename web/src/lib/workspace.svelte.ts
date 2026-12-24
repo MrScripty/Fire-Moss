@@ -37,6 +37,7 @@ import { Comments } from './comments/comments.svelte';
 import { moveRead } from './comments/memory';
 import type { MomentDb } from './history/db';
 import { History } from './history/history.svelte';
+import { contactName } from './keeper/presence';
 import { Linked } from './linked/linked.svelte';
 import type { Format } from './markdown/format';
 import { Links } from './net/links';
@@ -330,9 +331,10 @@ export class Workspace {
       this.session.on('message', (peer, message) => {
         if (message.kind === 'presence') {
           this.voice.reconcile();
-          const name = this.people.others.get(peer)?.user.name;
+          const keeper = this.people.keepers.get(peer);
+          const name = keeper ? contactName(keeper) : this.people.others.get(peer)?.user.name;
           if (name && this.contacts.meet(peer, name)) this.#store(CONTACTS);
-          if (this.people.keepers.has(peer)) this.links.drop(peer);
+          if (keeper) this.links.drop(peer);
           return;
         }
         if (message.kind !== 'control') return;
@@ -388,7 +390,9 @@ export class Workspace {
 
   /**
    * Makes the old link useless. Those who are here and not in `removed` carry
-   * on, and those in `welcomeBack` get the new link when they return.
+   * on, and those in `welcomeBack` get the new link when they return. That is
+   * also where keepers that are to stay have to be named: whoever runs one has
+   * whatever link it has.
    *
    * Only people who can be seen here stay: a connection that does not say who
    * it is should not slip through.
