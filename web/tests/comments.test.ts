@@ -238,7 +238,7 @@ describe('reading comments that anyone can write', () => {
 });
 
 const base = { id: 'i', x: 100, y: 200, w: 400, h: 300, z: 0 };
-const file = { asset: HASH, name: 'f', bytes: 1, gallery: null, slot: 0 };
+const file = { asset: HASH, name: 'f', bytes: 1, gallery: null, slot: 0, versions: [] };
 const image: Item = { ...base, ...file, type: 'image', mime: 'image/png' };
 const video: Item = { ...base, ...file, type: 'video', mime: 'video/webm', playback: STOPPED };
 const sheet: Item = {
@@ -291,6 +291,22 @@ describe('where comments are', () => {
     // 398 by 260 are left, so a square picture is 260 wide and in the middle.
     expect(contentBox(some)).toEqual({ x: 170, y: 201, w: 260, h: 260 });
     expect(locate(on({ x: 1, y: 1 }), place, some)).toMatchObject({ x: 430, y: 461 });
+  });
+
+  it('fits a later version of another shape into the place of the first', () => {
+    const version = {
+      id: 'v',
+      at: 0,
+      by: '',
+      remark: '',
+      again: null,
+      asset: HASH,
+      name: 'f',
+      bytes: 1,
+    };
+    const later = { ...image, versions: [version, { ...version, id: 'w' }] } as Item;
+    const some = target(later, { inside: { aspect: 1 } });
+    expect(contentBox(some)).toEqual({ x: 150, y: 200, w: 300, h: 300 });
   });
 
   it('gathers files that are not on show at the corner of their gallery', () => {

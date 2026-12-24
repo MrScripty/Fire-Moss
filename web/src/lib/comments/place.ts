@@ -100,8 +100,11 @@ export function contentBox(target: Target): Rect {
     case 'note':
       return { x: box.x, y: box.y, w: box.w, h: NOTE_SPAN };
     case 'image':
-      // By itself a picture fills its item, also one that was squeezed.
-      return gallery ? fitted(box, inside.aspect ?? item.w / item.h) : box;
+      // By itself a picture fills its item, also one that was squeezed. A later
+      // version may have another shape, so then it is fitted in.
+      return gallery || item.versions.length > 1
+        ? fitted(box, inside.aspect ?? item.w / item.h)
+        : box;
     case 'video': {
       const picture = gallery ? box : inset(box, 1);
       const h = Math.max(1, picture.h - CLIP_BAR);
