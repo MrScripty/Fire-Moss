@@ -72,6 +72,8 @@ interface Options {
   relayOnly?: boolean;
   /** Uses Firefox instead of Chromium. */
   firefox?: boolean;
+  /** Dresses up on holidays. Off, or what tests see would depend on the day they run. */
+  holidays?: boolean;
 }
 
 interface Fixtures {
@@ -82,11 +84,17 @@ interface Fixtures {
 async function open(
   browser: Browser,
   name: string,
-  { relayOnly = false, firefox = false }: Options,
+  { relayOnly = false, firefox = false, holidays = false }: Options,
 ): Promise<Person> {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   // Firefox grants this through a preference instead.
   if (!firefox) await context.grantPermissions(['microphone']);
+  if (!holidays) {
+    await context.addInitScript(() => {
+      const key = 'fire-moss:effects';
+      if (!localStorage.getItem(key)) localStorage.setItem(key, '{"holidays":false}');
+    });
+  }
   if (relayOnly) {
     // Without a TURN server this leaves WebRTC no way to connect, which is
     // what a strict firewall does.
