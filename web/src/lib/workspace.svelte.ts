@@ -37,6 +37,8 @@ import {
 import { Comments } from './comments/comments.svelte';
 import { moveRead } from './comments/memory';
 import { oneOf } from './decode';
+import { Announcer } from './effects/announcer';
+import type { Change } from './effects/comings';
 import { effects } from './effects/effects.svelte';
 import { OCCASIONS, type Occasion } from './effects/occasion';
 import { editable } from './editors';
@@ -130,6 +132,7 @@ export class Workspace {
   readonly search = new Search();
   readonly linked: Linked;
   readonly offers: Offers;
+  readonly announcer: Announcer;
   /** The item whose content, rather than the item itself, takes input. */
   active = $state<string | null>(null);
   online = $state(false);
@@ -184,7 +187,9 @@ export class Workspace {
     this.#view = new BoardView(board);
     this.linked = new Linked(this);
     this.offers = new Offers(this);
+    this.announcer = new Announcer(this);
     this.#stop.push(
+      () => this.announcer.close(),
       () => this.offers.close(),
       () => this.linked.close(),
       ...owned,
@@ -312,8 +317,13 @@ export class Workspace {
   }
 
   #watchBoard(): void {
-    const refresh = (ids: Iterable<string>) => {
-      for (const [id, item] of this.#view.update(ids)) {
+    const refresh = (ids: Iterable<string>): Change[] => {
+      const changed = this.#view.update(ids);
+      const changes = [...changed]
+        // People saw it being drawn.
+        .filter(([id]) => !this.liveStrokes.has(id))
+        .map(([id, after]) => ({ before: this.items.get(id), after }));
+      for (const [id, item] of changed) {
         if (item) {
           this.items.set(id, item);
           this.liveStrokes.delete(id);
@@ -325,6 +335,7 @@ export class Workspace {
           if (this.active === id) this.activate(null);
         }
       }
+      return changes;
     };
     refresh(this.board.ids());
     const updateHistory = () => {
@@ -336,7 +347,7 @@ export class Workspace {
     this.title = this.board.title;
     this.backdrop = this.board.backdrop;
     this.#stop.push(
-      this.board.onItems(refresh),
+      this.board.onItems((ids, by) => this.announcer.tell(refresh(ids), by)),
       this.board.onDetails(() => {
         this.title = this.board.title;
         this.backdrop = this.board.backdrop;

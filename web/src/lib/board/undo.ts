@@ -36,6 +36,7 @@ const keyOf = (path: Path) => JSON.stringify(path);
 
 export class BoardHistory extends Y.UndoManager {
   #root: Y.Map<unknown>;
+  #stopWatching: () => void;
   #repair: () => void;
   /** What the change that is being recorded replaced. */
   #latest: { path: Path; was: Note | null }[] = [];
@@ -45,17 +46,28 @@ export class BoardHistory extends Y.UndoManager {
   #action: symbol | null = null;
 
   /** `repair` runs first after each undo and redo, for what has a better remedy than the earlier value. */
-  constructor(root: Y.Map<Y.Map<unknown>>, trackedOrigins: Set<unknown>, repair: () => void) {
+  constructor(
+    root: Y.Map<unknown> | Y.Map<Y.Map<unknown>>,
+    trackedOrigins: Set<unknown>,
+    repair: () => void = () => {},
+  ) {
     super(root, { trackedOrigins, captureTimeout: TOGETHER_MS });
     this.#root = root as Y.Map<unknown>;
     this.#repair = repair;
-    root.observeDeep((events, { origin }) => {
+    const watch = (events: Y.YEvent<Shared>[], { origin }: Y.Transaction) => {
       if (this.trackedOrigins.has(origin)) this.#latest = events.flatMap(replaced);
-    });
+    };
+    this.#root.observeDeep(watch);
+    this.#stopWatching = () => this.#root.unobserveDeep(watch);
     const note = ({ stackItem }: { stackItem: { meta: Map<unknown, unknown> } }) =>
       this.#note(stackItem.meta);
     this.on('stack-item-added', note);
     this.on('stack-item-updated', note);
+  }
+
+  override destroy(): void {
+    this.#stopWatching();
+    super.destroy();
   }
 
   override undo() {

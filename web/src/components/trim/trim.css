@@ -73,17 +73,18 @@
   }
 }
 
+/* `--trim-since` lets the picture of a deleted card go on where the card was (effects/pictures.ts). */
 [data-lively] {
   &[data-trim='christmas'] > .item::after {
-    animation: trim-breathe 5s ease-in-out infinite alternate;
+    animation: trim-breathe 5s ease-in-out var(--trim-since, 0s) infinite alternate;
   }
 
   &[data-trim='lunar-new-year'] > .item::after {
-    animation: trim-swing 3.6s ease-in-out infinite alternate;
+    animation: trim-swing 3.6s ease-in-out var(--trim-since, 0s) infinite alternate;
   }
 
   &[data-trim='halloween'] > .item::after {
-    animation: trim-lower 6s ease-in-out infinite alternate;
+    animation: trim-lower 6s ease-in-out var(--trim-since, 0s) infinite alternate;
   }
 }
 

@@ -106,11 +106,11 @@ f 1 2 6 5
 `;
 
 /** A stereo recording of one tone, `level` being its height from 0 to 1. */
-export function wav(level: number, seconds = 3): Buffer {
+export function wav(level: number, seconds = 3, pitch = 1000): Buffer {
   const rate = 48_000;
   const samples = Buffer.alloc(rate * seconds * 4);
   for (let i = 0; i < rate * seconds; i += 1) {
-    const value = Math.round(level * 32_767 * Math.sin((2 * Math.PI * 1000 * i) / rate));
+    const value = Math.round(level * 32_767 * Math.sin((2 * Math.PI * pitch * i) / rate));
     samples.writeInt16LE(value, i * 4);
     samples.writeInt16LE(value, i * 4 + 2);
   }

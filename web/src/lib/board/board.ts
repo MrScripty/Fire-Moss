@@ -4,6 +4,15 @@ import { rowLayout, type Point, type Rect } from '../canvas/geometry';
 import { gridFrom, tableFromText, tableOf, toMarkdownTable, type Cells } from '../sheet/grid';
 import { finite, oneOf } from '../decode';
 import {
+  copyArrangement,
+  saveState,
+  soundsIn,
+  storeArrangement,
+  type Arrangement,
+  type SaveState,
+  type Sound,
+} from '../editors/audio/arrangement';
+import {
   currentOnly,
   decodeVersions,
   isSameFile,
@@ -36,6 +45,9 @@ import { BoardHistory } from './undo';
 const LOCAL = Symbol('local');
 /** Origin of local changes that are not worth undoing, like pressing play. */
 const TRANSIENT = Symbol('transient');
+
+/** Whether a change is something this person did, took back, had happen by itself, or was sent. */
+export type ChangedBy = 'me' | 'undo' | 'itself' | 'others';
 
 export type Patch = Partial<{
   x: number;
@@ -144,6 +156,24 @@ export class Board {
     return content instanceof Y.Text ? content : null;
   }
 
+  /** What is stored for an item, for editors that keep something of their own with it. */
+  entryOf(id: string): Y.Map<unknown> | null {
+    const entry = this.#items.get(id);
+    return entry instanceof Y.Map ? entry : null;
+  }
+
+  /** What an arranged sound is made of: names by hash. */
+  soundsOf(id: string): Map<string, string> {
+    const entry = this.entryOf(id);
+    return entry ? soundsIn(entry) : new Map();
+  }
+
+  /** Whether an arranged sound was changed since it was last saved. Null when it is not arranged. */
+  arrangementState(id: string): SaveState | null {
+    const entry = this.entryOf(id);
+    return entry && saveState(entry);
+  }
+
   /** Shapes from before labels existed have no text until someone writes one. */
   ensureText(id: string): void {
     const entry = this.#items.get(id);
@@ -161,14 +191,18 @@ export class Board {
   }
 
   /** Calls back with the ids of items that were added, changed or removed. */
-  onItems(callback: (ids: Set<string>) => void): () => void {
-    const observer = (events: Y.YEvent<Y.AbstractType<unknown>>[]) => {
+  onItems(callback: (ids: Set<string>, by: ChangedBy) => void): () => void {
+    const observer = (
+      events: Y.YEvent<Y.AbstractType<unknown>>[],
+      { local, origin }: Y.Transaction,
+    ) => {
       const ids = new Set<string>();
       for (const event of events) {
         if (event.path.length > 0) ids.add(String(event.path[0]));
         else for (const key of event.changes.keys.keys()) ids.add(key);
       }
-      callback(ids);
+      const mine = origin === LOCAL ? 'me' : origin === this.undo ? 'undo' : 'itself';
+      callback(ids, local ? mine : 'others');
     };
     this.#items.observeDeep(observer);
     return () => this.#items.unobserveDeep(observer);
@@ -192,6 +226,23 @@ export class Board {
 
   add(item: NewItem, id: string = crypto.randomUUID()): string {
     this.#edit(() => this.#insert(id, { ...item, z: this.#topZ() + 1 }));
+    return id;
+  }
+
+  /** Adds a sound with what it is made of. `result` is the file that was made from it, if any. */
+  addArranged(
+    item: NewItem | Omit<FileLike, 'id' | 'z'>,
+    arrangement: Arrangement,
+    base: Sound,
+    result: string | null = null,
+  ): string {
+    const id = crypto.randomUUID();
+    this.checkpoint();
+    this.#edit(() => {
+      this.#insert(id, { ...item, z: this.#topZ() + 1 });
+      storeArrangement(this.entryOf(id)!, arrangement, base, result);
+    });
+    this.checkpoint();
     return id;
   }
 
@@ -298,6 +349,7 @@ export class Board {
           this.#insert(copies.get(id)!, { ...gallery, current });
           for (const { id: member, ...rest } of members) {
             this.#insert(inside.get(member)!, { ...rest, gallery: copies.get(id)! });
+            this.#copyArrangement(member, inside.get(member)!);
           }
         } else if (moved.type === 'shape') {
           // Copied lines connect copied items. Other ends stay loose.
@@ -307,6 +359,7 @@ export class Board {
           this.#insert(copies.get(id)!, { ...shape, from, to });
         } else {
           this.#insert(copies.get(id)!, moved);
+          this.#copyArrangement(id, copies.get(id)!);
         }
       }
     });
@@ -577,6 +630,10 @@ export class Board {
 
   #transient(change: () => void): void {
     this.doc.transact(change, TRANSIENT);
+  }
+
+  #copyArrangement(from: string, to: string): void {
+    copyArrangement(this.entryOf(from)!, this.entryOf(to)!);
   }
 
   #insert(id: string, fields: Record<string, unknown>): void {

@@ -14,6 +14,7 @@ On a board you can:
 - drag files of one kind onto each other to collect them in a gallery
 - crop, adjust, draw on and combine pictures right on the board
 - put a newer version of a file in the place of the old one, and compare the two
+- cut, arrange and layer sounds, alone or with others, without changing the original files
 - let the board follow a file or folder on your computer, and add a version whenever a program saves
 - divide a large board into named areas, and send someone a link that opens it right there
 - search everything on it, spreadsheet cells, comments and file names included
@@ -60,14 +61,17 @@ around. Changes made apart are merged when people meet again. Two things follow 
 | People on a board at once | 32 other people; voice and shared screens send one stream per person, so expect fewer to be comfortable |
 | File size | 100 MB |
 | Spreadsheets | 26 columns and 200 rows |
+| Editing sound | 30 minutes of source files at once, 40 tracks, 1000 clips |
 | Shared screens | A few pictures per second, without sound, for people who cannot be reached directly. Phone browsers can watch but not share |
 | Browsers | Tested in Chromium and Firefox. Safari has not been tried |
 
 Double-click writes a note, the wheel or the middle button pans, Ctrl+wheel zooms and holding space
 drags the board. The theme and the background are under **Board settings**: the theme only changes what
 you see yourself, and the background is the same for everyone on the board. If it moves, you can keep it
-still on your own screen; it starts still if your system asks for less motion. Hover over a tool to see its
-key.
+still on your own screen; it starts still if your system asks for less motion. What is added to the board
+settles in a puff of spores and what is deleted burns away, with snow, red paper or bats on holidays. Undo
+works while it burns, and under **Effects on my screen** you can turn this off for yourself. Hover over a
+tool to see its key.
 
 - **Holidays:** on Christmas, Lunar New Year and Halloween, and on the eve of the first two, your own screen
   gets a scene, trim around the cards and a short greeting. The board itself does not change, and afterwards
@@ -100,6 +104,12 @@ key.
   save, as the next version or as a new picture beside it. To hide something, use the cover, not the pen, and
   remember that the version before still shows it. Saving leaves out what a camera noted, such as the place.
   [How this works, and where it ends](docs/decisions/0014-editing-pictures.md).
+- **Editing sound:** double-click an audio clip, or select it and choose **Edit**. S cuts at the playhead, the ends
+  of a clip trim it, and dots at its top fade it in and out. Drag clips along the time and between tracks; they meet
+  edges, the playhead and the ruler unless you hold Alt. Tracks play together. Within one track, the clip that starts
+  later covers the other. **Add sound** takes files from your computer and any audio or video on the board. Everyone
+  who can edit sees changes at once, and the board plays the earlier sound until someone chooses **Save**, which adds
+  the mix as a new version. The arrangement stays with the clip, so you can always change it further.
 - **Linked files and folders:** in Chrome and Edge, open **Files on this board** and link a file or folder on your
   computer. When a program saves, everyone gets the new version. Fire Moss only reads, and only while the board
   is open in your browser. After a reload, one click allows it again.
@@ -307,7 +317,9 @@ Why it is built this way is recorded in `docs/decisions`:
 [board history](docs/decisions/0008-board-history.md),
 [finding your way on a large board](docs/decisions/0009-finding-your-way.md),
 [lending AI models to the board](docs/decisions/0010-lending-models.md),
-[holidays, weather and sounds](docs/decisions/0011-holidays-weather-and-sounds.md) and
+[holidays, weather and sounds](docs/decisions/0011-holidays-weather-and-sounds.md),
+[items that come and go](docs/decisions/0012-items-that-come-and-go.md),
+[editing sound](docs/decisions/0013-editing-sound.md) and
 [editing pictures](docs/decisions/0014-editing-pictures.md).
 
 ### Publishing
@@ -321,4 +333,5 @@ programs to a GitHub release when a tag like `keeper-v0.1.0` is pushed. The numb
 
 ## Licence
 
-See [LICENSE](LICENSE).
+See [LICENSE](LICENSE). The sound editor includes [Mediabunny](https://github.com/Vanilagy/mediabunny), unchanged, under the
+Mozilla Public License 2.0; its source is there.

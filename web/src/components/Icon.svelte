@@ -96,6 +96,11 @@
     highlighter: 'M9 14.5L17.5 4l3.5 3-9 10zM9 14.5l3 2.5-1.5 2.5H5zM3 21.5h18',
     cover: 'M4 6h16v12H4zM8 6l-4 4M13 6L4 15M18 6L6 18M20 9l-9 9M20 14l-4 4',
     letters: 'M5 7V4.5h14V7M12 4.5v15M9 19.5h6',
+    cut: 'M12 3v18M4 8h4.5v8H4M20 8h-4.5v8H20',
+    'close-gap': 'M4 6v12M20 6v12M7 12h4M8.8 9.8L11 12l-2.2 2.2M17 12h-4M15.2 9.8L13 12l2.2 2.2',
+    start: 'M6 5v14M19 5v14L9 12z',
+    loop: 'M4 12V10a4 4 0 014-4h11M16 3l3 3-3 3M20 12v2a4 4 0 01-4 4H5M8 21l-3-3 3-3',
+    magnet: 'M5 4h4v8a3 3 0 006 0V4h4v8a7 7 0 01-14 0zM5 8h4M15 8h4',
     cube: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9',
   } as const;
 
