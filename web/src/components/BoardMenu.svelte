@@ -5,9 +5,11 @@
   import { fileName, saveBlob } from '../lib/save';
   import { saveProfile } from '../lib/storage';
   import { messageOf } from '../lib/workspace.svelte';
+  import { effects } from '../lib/effects/effects.svelte';
   import { motion } from '../lib/motion.svelte';
   import { theme } from '../lib/theme.svelte';
   import BackdropPicker from './BackdropPicker.svelte';
+  import EffectsPicker from './EffectsPicker.svelte';
   import ThemePicker from './ThemePicker.svelte';
 
   const workspace = getWorkspace();
@@ -20,9 +22,10 @@
   let relay = $state('');
   let relayError = $state('');
   let saving = $state(false);
-  /** The theme and motion change at once, to be seen, and back if the changes are not saved. */
+  /** The theme, motion and effects change at once, to be seen, and back if the changes are not saved. */
   let themeBefore = theme.current;
   let motionBefore = motion.chosen;
+  let effectsBefore = effects.chosen;
 
   export function open() {
     ({ name, color } = workspace.profile);
@@ -31,6 +34,7 @@
     relayError = '';
     themeBefore = theme.current;
     motionBefore = motion.chosen;
+    effectsBefore = effects.chosen;
     dialog.showModal();
   }
 
@@ -49,6 +53,7 @@
     if (backdrop !== backdropBefore) workspace.board.setBackdrop(backdrop);
     themeBefore = theme.current;
     motionBefore = motion.chosen;
+    effectsBefore = effects.chosen;
     dialog.close();
     if (savedRelayUrl() !== previous) {
       workspace.notify('Reload the page to connect through the new relay');
@@ -78,6 +83,7 @@
   onclose={() => {
     theme.current = themeBefore;
     motion.chosen = motionBefore;
+    effects.chosen = effectsBefore;
   }}
 >
   <form onsubmit={save}>
@@ -99,6 +105,7 @@
 
     <ThemePicker />
     <BackdropPicker bind:chosen={backdrop} canChoose={workspace.canEdit} />
+    <EffectsPicker />
 
     <div class="field">
       <span>Backup</span>

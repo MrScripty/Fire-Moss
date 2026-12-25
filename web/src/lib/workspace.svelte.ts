@@ -35,6 +35,9 @@ import {
 } from './canvas/geometry';
 import { Comments } from './comments/comments.svelte';
 import { moveRead } from './comments/memory';
+import { oneOf } from './decode';
+import { effects } from './effects/effects.svelte';
+import { OCCASIONS, type Occasion } from './effects/occasion';
 import type { MomentDb } from './history/db';
 import { History } from './history/history.svelte';
 import { contactName } from './keeper/presence';
@@ -192,6 +195,16 @@ export class Workspace {
     this.search.register(boardSource(this));
     this.search.register(commentSource(this.comments));
     this.search.register(versionSource(this));
+  }
+
+  /** What the board is dressed up for, on this person's screen. */
+  get occasion(): Occasion | null {
+    return effects.today ?? oneOf(this.backdrop, OCCASIONS);
+  }
+
+  /** What this person sees behind the items: on a holiday, not what the board has. */
+  get scenery(): Backdrop {
+    return effects.today ?? this.backdrop;
   }
 
   /** The one switch for everything in the interface that changes the board. */
