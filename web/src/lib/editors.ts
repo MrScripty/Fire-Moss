@@ -12,6 +12,7 @@ type Load = () => Promise<{ default: Component<EditorProps> }>;
 
 /** Loaded when they are first used, as many people never edit a file. */
 export const EDITORS: Partial<Record<FileLikeType, Load>> = {
+  image: () => import('../components/editors/image/ImageEditor.svelte'),
   audio: () => import('../components/editors/audio/AudioEditor.svelte'),
 };
 

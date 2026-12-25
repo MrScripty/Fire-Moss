@@ -1,4 +1,5 @@
 /** Moving pictures behind a board: slow, faint, and the same at the same moment. */
+import { chance } from './chance';
 import type { View } from './pattern';
 
 const WIDTH = 96;
@@ -57,16 +58,6 @@ const SQUARE = 300;
 const PER_SQUARE = 7;
 /** How far an ember rises in its life. */
 const RISE = 170;
-
-/** Always the same number from 0 to 1 for the same input. */
-function chance(...seeds: number[]): number {
-  let hash = 2166136261;
-  for (const seed of seeds) {
-    hash = Math.imul(hash ^ (seed | 0), 16777619);
-    hash = Math.imul(hash ^ (hash >>> 15), 2246822519);
-  }
-  return ((hash ^ (hash >>> 13)) >>> 0) / 2 ** 32;
-}
 
 /** Sparks that rise, waver and go out. */
 export function drawEmbers(context: CanvasRenderingContext2D, view: View): void {

@@ -12,6 +12,7 @@ On a board you can:
 - draw freehand, and build diagrams from labelled shapes and arrows that stay connected
 - drop in pictures, audio (MP3 and others), video, 3D models (`.glb`, `.stl`, `.obj`) and any other file
 - drag files of one kind onto each other to collect them in a gallery
+- crop, adjust, draw on and combine pictures right on the board
 - put a newer version of a file in the place of the old one, and compare the two
 - cut, arrange and layer sounds, alone or with others, without changing the original files
 - let the board follow a file or folder on your computer, and add a version whenever a program saves
@@ -22,7 +23,8 @@ On a board you can:
 - look at the board as it was earlier, and bring back all of it or only some items
 - play audio and video in step, and turn a 3D model for everyone
 - share your screen, and talk in the built-in voice chat
-- work in a light or a dark theme, on a plain, patterned or slowly moving background
+- work in a light or a dark theme, on a plain, patterned or slowly moving background, or in rain, snow or fog
+- see the board dress up by itself on Christmas, Lunar New Year and Halloween
 - generate text, pictures and speech with [Pumas Library](#generating-with-pumas-library) on your own computer,
   or on that of someone who lends it to the board
 - see everyone's cursor and selection, and follow someone around
@@ -69,6 +71,11 @@ you see yourself, and the background is the same for everyone on the board. If i
 still on your own screen; it starts still if your system asks for less motion. Hover over a tool to see its
 key.
 
+- **Holidays:** on Christmas, Lunar New Year and Halloween, and on the eve of the first two, your own screen
+  gets a scene, trim around the cards and a short greeting. The board itself does not change, and afterwards
+  you see its background again. **Board settings → Effects on my screen** turns this off, and the sounds too.
+  A holiday can also be chosen as the background for everyone, on any day.
+
 - **Diagrams:** drag from a green dot beside a shape to pull out an arrow. Let go on another item to
   connect them, or on an empty spot to add the next shape. Double-click a shape or arrow to label it.
 - **Areas:** choose the area tool and draw one, or select a few things and press Ctrl+G. What has its
@@ -90,6 +97,11 @@ key.
   equally loud unless you turn that off; pictures lie beside or over each other; videos and 3D models
   move together. Only you see what you compare. Earlier versions are downloaded when you look at them, and
   a saved copy of the board includes them all.
+- **Editing pictures:** double-click a picture, or select it and choose **Edit**. Crop, straighten and resize it,
+  change its light and colours, draw and write on it, or lay other pictures on top. Nobody sees it before you
+  save, as the next version or as a new picture beside it. To hide something, use the cover, not the pen, and
+  remember that the version before still shows it. Saving leaves out what a camera noted, such as the place.
+  [How this works, and where it ends](docs/decisions/0014-editing-pictures.md).
 - **Editing sound:** double-click an audio clip, or select it and choose **Edit**. S cuts at the playhead, the ends
   of a clip trim it, and dots at its top fade it in and out. Drag clips along the time and between tracks; they meet
   edges, the playhead and the ruler unless you hold Alt. Tracks play together. Within one track, the clip that starts
@@ -273,6 +285,7 @@ Open the printed address in two different browsers, or one normal and one privat
 | `npm --prefix web run test:bridge` | Tests of the Pumas helper |
 | `npm --prefix web run build && npm --prefix web run test:e2e` | Several real browsers sharing boards through a local relay. Run `npx playwright install chromium firefox` in `web/` first |
 | `FIRE_MOSS_TEST_LANE=1 npm --prefix web run test:e2e` | The same on other ports, to test two copies of the repository at once |
+| `npm --prefix web run sounds` | Makes the short sounds again after a change to `web/scripts/sounds.ts`. Needs `ffmpeg` |
 | `cargo run -p fire-moss-xtask -- hooks` | Optional: has git check formatting on commit, and types and tests on push |
 
 Opening the app with `?relay=http://localhost:3340/` uses only that relay and no public service.
@@ -286,6 +299,7 @@ Opening the app with `?relay=http://localhost:3340/` uses only that relay and no
 | `crates/keeper` | Fire Moss Keeper: `board.rs` keeps one board, `keeper.rs` all of them, `server` and `ui` are its page, and `pumas` finds and talks to Pumas Library |
 | `crates/xtask` | Build and test tooling |
 | `web/src/lib` | Board document, sync, presence, voice, storage. No interface code |
+| `web/src/lib/editors` | What the editors for files do, one folder each. Loaded when one is opened |
 | `web/src/items` | How each kind of item looks and behaves |
 | `web/src/components` | The board, toolbars, dialogs and start page |
 | `web/public/pumas-bridge.py` | The helper between the website and Pumas Library |
@@ -300,8 +314,10 @@ Why it is built this way is recorded in `docs/decisions`:
 [versions of files](docs/decisions/0007-versions-of-files.md),
 [board history](docs/decisions/0008-board-history.md),
 [finding your way on a large board](docs/decisions/0009-finding-your-way.md),
-[lending AI models to the board](docs/decisions/0010-lending-models.md) and
-[editing sound](docs/decisions/0013-editing-sound.md).
+[lending AI models to the board](docs/decisions/0010-lending-models.md),
+[holidays, weather and sounds](docs/decisions/0011-holidays-weather-and-sounds.md),
+[editing sound](docs/decisions/0013-editing-sound.md) and
+[editing pictures](docs/decisions/0014-editing-pictures.md).
 
 ### Publishing
 

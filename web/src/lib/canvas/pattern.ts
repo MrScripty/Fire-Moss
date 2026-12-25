@@ -1,11 +1,12 @@
 /** Draws the patterns behind a board. */
-import type { Backdrop } from '../board/backdrop';
+import { isScene, type Backdrop, type Scene } from '../board/backdrop';
 import { drawAurora, drawEmbers } from './ambient';
 import { CELLS, contourPaths, stillContourPaths } from './contours';
+import { drawScene } from './scenes/scenes';
 
 /** Backgrounds that are drawn, rather than made of page elements. */
 export type Drawn = Exclude<Backdrop, 'mist' | 'plain'>;
-type Pattern = Exclude<Drawn, 'aurora' | 'embers'>;
+type Pattern = Exclude<Drawn, 'aurora' | 'embers' | Scene>;
 
 export interface View {
   /** Board position of the top left corner. */
@@ -22,6 +23,9 @@ export interface View {
   time: number;
   /** For a preview, which has to show the pattern in little space. */
   small: boolean;
+  dark: boolean;
+  /** Whether lightning may be seen. */
+  flashes: boolean;
 }
 
 /** How far apart things are at 100%, in board units. */
@@ -53,6 +57,10 @@ function swell(column: number, row: number, seconds: number): number {
 export function drawBackdrop(context: CanvasRenderingContext2D, kind: Drawn, view: View): void {
   if (kind === 'aurora') {
     drawAurora(context, view);
+    return;
+  }
+  if (isScene(kind)) {
+    drawScene(context, kind, view);
     return;
   }
   const { canvas } = context;

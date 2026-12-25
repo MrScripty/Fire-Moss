@@ -30,6 +30,8 @@
   import { presentGesture } from '../lib/presenting/gesture';
   import { overlaps, strokePath, type Corner } from '../lib/canvas/geometry';
   import { commentGesture } from '../lib/comments/gesture';
+  import { trimDetail } from '../lib/effects/trim';
+  import { motion } from '../lib/motion.svelte';
   import { inkColor } from './ink';
   import Drawing from '../items/Drawing.svelte';
   import AreaTitles from './AreaTitles.svelte';
@@ -39,6 +41,7 @@
   import ItemView from './ItemView.svelte';
   import SelectionFrame from './SelectionFrame.svelte';
   import DropHalves from './versions/DropHalves.svelte';
+  import './trim/trim.css';
 
   const workspace = getWorkspace();
   const { camera, people, items, selection } = workspace;
@@ -83,6 +86,8 @@
         overlaps(item, near),
     );
   });
+
+  const trim = $derived(trimDetail(camera.zoom, shown.length));
 
   const cursor = $derived.by(() => {
     if (panning) return 'grabbing';
@@ -574,9 +579,14 @@
   }}
   {ondrop}
 >
-  <Backdrop kind={workspace.backdrop} x={camera.x} y={camera.y} zoom={camera.zoom} />
+  <Backdrop kind={workspace.scenery} x={camera.x} y={camera.y} zoom={camera.zoom} />
 
-  <div class="world" style:transform="scale({camera.zoom}) translate({-camera.x}px, {-camera.y}px)">
+  <div
+    class="world"
+    style:transform="scale({camera.zoom}) translate({-camera.x}px, {-camera.y}px)"
+    data-trim={trim === 'none' ? null : workspace.occasion}
+    data-lively={trim === 'lively' && motion.allowed ? '' : null}
+  >
     {#each shown as item (item.id)}
       <ItemView {item} />
     {/each}

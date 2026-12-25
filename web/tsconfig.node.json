@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": { "types": ["node"], "lib": ["ES2024", "DOM", "DOM.Iterable"] },
-  "include": ["e2e", "playwright.config.ts", "vite.config.ts", "svelte.config.js"]
+  "include": ["e2e", "scripts", "playwright.config.ts", "vite.config.ts", "svelte.config.js"]
 }

@@ -1,5 +1,7 @@
 <script lang="ts">
   import { setWorkspace } from '../lib/context';
+  import { effects } from '../lib/effects/effects.svelte';
+  import { greet } from '../lib/effects/sounds';
   import type { Workspace } from '../lib/workspace.svelte';
   import Arrival from './Arrival.svelte';
   import Audience from './Audience.svelte';
@@ -29,6 +31,11 @@
   let search: SearchPanel;
   // svelte-ignore state_referenced_locally
   const { comments, history } = props.workspace;
+  /** Browsers let the page be heard from the first click or key on. */
+  function welcome() {
+    if (effects.today && !props.workspace.quiet) void greet(effects.today);
+  }
+
   // All are in the same place, so the one opened last wins.
   $effect(() => {
     if (!comments.panel) return;
@@ -41,6 +48,8 @@
     comments.panel = false;
   });
 </script>
+
+<svelte:window onpointerup={welcome} onkeydown={welcome} />
 
 <svelte:head>
   <title>{props.workspace.title || 'Untitled board'} | Fire Moss</title>

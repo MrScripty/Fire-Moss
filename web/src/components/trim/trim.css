@@ -1,0 +1,109 @@
+/*
+ * What cards on the board wear on a holiday. It lies behind them and only shows
+ * outside their edge, so that it never covers what is in them, takes no part in
+ * the layout, and lets the pointer through. `data-trim` on the board says for
+ * which occasion, and `data-lively` whether there is room and leave to move.
+ */
+@media (forced-colors: none) {
+  [data-trim]
+    > .item:not(
+      [data-type='stroke'],
+      [data-type='shape'],
+      [data-type='area'],
+      :has(> .note.clear)
+    ) {
+    &::before,
+    &::after {
+      content: '';
+      position: absolute;
+      z-index: -1;
+      pointer-events: none;
+    }
+  }
+}
+
+/* Snow on top, and below a string of lights of which every second one breathes. */
+[data-trim='christmas'] > .item {
+  &::before {
+    inset: -8px 5px -28px;
+    background:
+      url('./snow.svg') top / 100% 10px no-repeat,
+      url('./lights-steady.svg') bottom / 96px 30px round no-repeat;
+  }
+
+  &::after {
+    inset: calc(100% - 2px) 5px -28px;
+    background: url('./lights-breathing.svg') bottom / 96px 30px round no-repeat;
+  }
+}
+
+/* A gold rim, a sprig of plum blossom behind a corner, and a tassel. */
+[data-trim='lunar-new-year'] > .item {
+  &::before {
+    inset: -16px;
+    border-radius: 27px;
+    outline: 2px solid light-dark(#d2a24a, #b98a3c);
+    outline-offset: -16px;
+    background: url('./blossom.svg') 0 0 / min(96px, 60%) auto no-repeat;
+  }
+
+  &::after {
+    top: 100%;
+    right: 26px;
+    width: 24px;
+    height: 40px;
+    background: url('./tassel.svg') center / contain no-repeat;
+    transform-origin: top;
+  }
+}
+
+/* A web below one end, and who made it below the other. */
+[data-trim='halloween'] > .item {
+  &::before {
+    inset: 0 0 -34px;
+    background: url('./web.svg') 9px 100% / min(150px, 60%) 34px no-repeat;
+  }
+
+  &::after {
+    top: calc(100% - 26px);
+    right: 30px;
+    width: 24px;
+    height: 60px;
+    background: url('./spider.svg') center / contain no-repeat;
+  }
+}
+
+[data-lively] {
+  &[data-trim='christmas'] > .item::after {
+    animation: trim-breathe 5s ease-in-out infinite alternate;
+  }
+
+  &[data-trim='lunar-new-year'] > .item::after {
+    animation: trim-swing 3.6s ease-in-out infinite alternate;
+  }
+
+  &[data-trim='halloween'] > .item::after {
+    animation: trim-lower 6s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes trim-breathe {
+  from {
+    opacity: 0.35;
+  }
+}
+
+@keyframes trim-swing {
+  from {
+    transform: rotate(-3.5deg);
+  }
+  to {
+    transform: rotate(3.5deg);
+  }
+}
+
+@keyframes trim-lower {
+  from {
+    transform: translateY(-11px);
+  }
+}

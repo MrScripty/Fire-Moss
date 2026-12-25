@@ -9,6 +9,8 @@
 
   --canvas: light-dark(#eff2f1, #161a19);
   --canvas-dot: light-dark(#cbd4d0, #2f3836);
+  /* Around pictures that are edited: without any colour, which would change how theirs look. */
+  --neutral: light-dark(#e6e6e6, #1c1c1c);
   --surface: light-dark(#ffffff, #212726);
   --sunken: light-dark(#f3f6f5, #1a1f1e);
   --hover: light-dark(#edf1ef, #2e3634);
