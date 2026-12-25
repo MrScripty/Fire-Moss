@@ -23,6 +23,7 @@ export class Deck {
 
   #sounds: Sounds;
   #player: Player | null = null;
+  #starting = false;
   #pieces: Piece[] = [];
   #buffers = new Map<string, AudioBuffer>();
   #samples = new Map<string, Samples>();
@@ -92,6 +93,8 @@ export class Deck {
       this.pause();
       return;
     }
+    if (this.#starting) return;
+    this.#starting = true;
     this.problem = '';
     try {
       if (!this.#player) {
@@ -100,13 +103,21 @@ export class Deck {
         this.#player.loop = this.loop;
         this.#player.seek(this.position);
       }
-      await this.#player.play();
-      this.playing = this.#player.playing;
+      const player = this.#player;
+      await player.play();
+      // The editor was closed meanwhile.
+      if (this.#player !== player) return;
+      this.playing = player.playing;
       this.#last = performance.now();
       this.#frame = requestAnimationFrame(() => this.#follow());
     } catch (error) {
       console.warn('Could not play the arrangement', error);
-      this.problem = 'This browser refused to play it';
+      this.problem = 'No sound comes out of this browser right now. Play it again to retry.';
+      // The next try gets a new connection to the sound card.
+      this.#player?.close();
+      this.#player = null;
+    } finally {
+      this.#starting = false;
     }
   }
 

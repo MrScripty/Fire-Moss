@@ -12,14 +12,18 @@ export interface Peaks {
 }
 
 export async function peaksOf(samples: Samples): Promise<Peaks> {
-  const { channels } = samples;
-  const length = channels[0]!.length;
+  const { length } = samples;
   const finest = new Float32Array(Math.ceil(length / SIZES[0]) * PARTS);
+  const block = SIZES[0] * 2048;
   let rested = performance.now();
-  for (let i = 0; i * SIZES[0] < length; i += 1) {
-    const [low, high, power] = measure(samples, i * SIZES[0], (i + 1) * SIZES[0]);
-    finest.set([low, high, power], i * PARTS);
-    if (i % 2048 === 0 && performance.now() - rested > 12) {
+  for (let from = 0; from < length; from += block) {
+    const parts = readAll(samples, from, Math.min(length, from + block));
+    const size = parts[0]!.length;
+    for (let i = 0; i < size; i += SIZES[0]) {
+      const extent = measure(parts, i, Math.min(size, i + SIZES[0]));
+      finest.set(extent, ((from + i) / SIZES[0]) * PARTS);
+    }
+    if (performance.now() - rested > 12) {
       await new Promise((resolve) => setTimeout(resolve));
       rested = performance.now();
     }
@@ -52,18 +56,25 @@ function gather(data: Float32Array, from: number, to: number): Extent {
   return end > from ? [low, high, power / (end - from)] : [0, 0, 0];
 }
 
-function measure({ channels }: Samples, from: number, to: number): Extent {
+function readAll(samples: Samples, from: number, to: number): Float32Array[] {
+  return Array.from({ length: samples.channels }, (_, channel) => {
+    const part = new Float32Array(to - from);
+    samples.read(channel, from, part);
+    return part;
+  });
+}
+
+function measure(channels: readonly Float32Array[], from: number, to: number): Extent {
   let [low, high, power] = [Infinity, -Infinity, 0];
-  const end = Math.min(to, channels[0]!.length);
   for (const channel of channels) {
-    for (let i = from; i < end; i += 1) {
+    for (let i = from; i < to; i += 1) {
       const value = channel[i]!;
       if (value < low) low = value;
       if (value > high) high = value;
       power += value * value;
     }
   }
-  return end > from ? [low, high, power / (end - from) / channels.length] : [0, 0, 0];
+  return to > from ? [low, high, power / (to - from) / channels.length] : [0, 0, 0];
 }
 
 /** What to draw in one column: from the lowest to the highest value, and the average. */
@@ -75,8 +86,13 @@ export interface Column {
 
 /** Columns of `step` samples each, starting anywhere in the sound. */
 export function columns(peaks: Peaks, from: number, step: number, count: number): Column[] {
-  const level = peaks.levels.findLast(({ size }) => size * 2 <= step);
-  const length = peaks.samples.channels[0]!.length;
+  const { samples, levels } = peaks;
+  const { length } = samples;
+  const level = levels.findLast(({ size }) => size * 2 <= step);
+  // So close up, the samples themselves are needed, but only few of them.
+  const first = Math.min(length, Math.max(0, Math.floor(from)));
+  const last = Math.min(length, Math.max(first, Math.ceil(from + count * step)));
+  const near = level ? [] : readAll(samples, first, last);
   return Array.from({ length: count }, (_, i) => {
     const [a, b] = [from + i * step, from + (i + 1) * step];
     if (b <= 0 || a >= length) return { low: 0, high: 0, body: 0 };
@@ -86,7 +102,7 @@ export function columns(peaks: Peaks, from: number, step: number, count: number)
           Math.max(0, Math.floor(a / level.size)),
           Math.max(1, Math.ceil(b / level.size)),
         )
-      : measure(peaks.samples, Math.max(0, Math.floor(a)), Math.max(1, Math.ceil(b)));
+      : measure(near, Math.max(first, Math.floor(a)) - first, Math.min(last, Math.ceil(b)) - first);
     return { low, high, body: Math.sqrt(power) };
   });
 }

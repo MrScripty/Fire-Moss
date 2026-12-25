@@ -211,8 +211,10 @@
           {...events}
         ></video>
       {:else}
-        <span class="name">{item.name}</span>
-        {#if unsaved}<span class="unsaved">Edited, not saved yet</span>{/if}
+        <div class="title">
+          <span class="name">{item.name}</span>
+          {#if unsaved}<span class="unsaved">Edited, not saved yet</span>{/if}
+        </div>
         <audio
           bind:this={media}
           src={assets.url(item.asset, item.mime)}
@@ -269,8 +271,16 @@
     flex-direction: column;
   }
 
-  .name {
+  .title {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
     padding: 12px 14px 0;
+  }
+
+  .name {
+    flex: 1;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -279,7 +289,7 @@
   }
 
   .unsaved {
-    padding: 1px 14px 0;
+    flex: none;
     font-size: 12px;
     color: var(--text-soft);
   }

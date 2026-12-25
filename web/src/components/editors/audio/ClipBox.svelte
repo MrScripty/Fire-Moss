@@ -23,6 +23,8 @@
 
   /** What the name takes from the waveform. */
   const LABEL = 20;
+  /** How far below the name the handles of the fades lie. */
+  const HANDLE = 7;
   /** Below this, a name would be nothing but dots. */
   const ROOM_FOR_LABEL = 36;
 
@@ -73,12 +75,12 @@
         <svg {width} height={wave} viewBox="0 0 {width} {wave}" aria-hidden="true">
           {#if clip.fadeIn > 0}
             <path class="shade" d="M0 0H{fadeIn}L0 {wave / 2}L{fadeIn} {wave}H0z" />
-            <path class="slope" d="M0 {wave / 2}L{fadeIn} 0.5" />
+            <path class="slope" d="M0 {wave / 2}L{fadeIn} {HANDLE}" />
           {/if}
           {#if clip.fadeOut > 0}
             {const start = $derived(width - fadeOut)}
             <path class="shade" d="M{width} 0H{start}L{width} {wave / 2}L{start} {wave}H{width}z" />
-            <path class="slope" d="M{width} {wave / 2}L{start} 0.5" />
+            <path class="slope" d="M{width} {wave / 2}L{start} {HANDLE}" />
           {/if}
         </svg>
       {/if}
@@ -87,9 +89,9 @@
     {/if}
     <span class="edge start" data-grip="start"></span>
     <span class="edge end" data-grip="end"></span>
-    {#if width > 48}
-      <span class="fade" data-grip="fadeIn" style:left="{fadeIn}px"></span>
-      <span class="fade" data-grip="fadeOut" style:left="{width - fadeOut}px"></span>
+    {#if width > 80}
+      <span class="fade" data-grip="fadeIn" style:--at="{fadeIn}px"></span>
+      <span class="fade" data-grip="fadeOut" style:--at="{width - fadeOut}px"></span>
     {/if}
   {/if}
 </div>
@@ -229,9 +231,12 @@
     right: 3px;
   }
 
+  /* Without a fade they stay inside the clip, clear of the edges. */
   .fade {
+    --clear: 11px;
     position: absolute;
     top: 27px;
+    left: clamp(var(--clear), var(--at), calc(100% - var(--clear)));
     width: 10px;
     height: 10px;
     margin: -5px 0 0 -5px;
@@ -246,15 +251,6 @@
     content: '';
     position: absolute;
     inset: -5px;
-  }
-
-  /* At rest they stay inside the clip, clear of the edges. */
-  .fade[data-grip='fadeIn'] {
-    translate: 11px 0;
-  }
-
-  .fade[data-grip='fadeOut'] {
-    translate: -11px 0;
   }
 
   .clip:hover .edge::after,
@@ -274,6 +270,7 @@
     }
 
     .fade {
+      --clear: 32px;
       width: 14px;
       height: 14px;
       margin: -7px 0 0 -7px;
@@ -281,14 +278,6 @@
 
     .fade::before {
       inset: -10px;
-    }
-
-    .fade[data-grip='fadeIn'] {
-      translate: 30px 0;
-    }
-
-    .fade[data-grip='fadeOut'] {
-      translate: -30px 0;
     }
 
     .clip:not(.selected) :is(.fade, .edge) {

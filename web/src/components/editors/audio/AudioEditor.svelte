@@ -95,10 +95,15 @@
   const opening = $derived(desk.arrangement ? null : desk.sounds.stateOf(desk.file.asset));
   const blocked = $derived.by(() => {
     if (!desk.arrangement || desk.gone) return 'There is nothing to save here';
+    if (desk.saved === null) return 'Nothing was changed yet';
     if (desk.clips.length === 0) return 'There are no clips to save';
     const missing = new Set(deck.missingFrom(desk.arrangement));
-    const name = desk.clips.find(({ sound }) => missing.has(sound.asset))?.sound.name;
-    if (name) return `${name} is not here yet. Mute its track to save without it.`;
+    const sound = desk.clips.find((clip) => missing.has(clip.sound.asset))?.sound;
+    if (sound) {
+      const state = desk.sounds.stateOf(sound.asset);
+      const why = state.status === 'failed' ? state.why : `${sound.name} is not here yet`;
+      return `${why}. Mute its track to save without it.`;
+    }
     return deck.length > 0 ? '' : 'All tracks are muted';
   });
   const canCut = $derived(

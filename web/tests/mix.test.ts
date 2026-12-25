@@ -20,11 +20,24 @@ const sound = (letter: string): Sound => ({
 const filled = (value: (i: number) => number, length = LENGTH) =>
   Float32Array.from({ length }, (_, i) => value(i));
 
+const samplesOf = (left: Float32Array, right?: Float32Array): Samples => ({
+  length: left.length,
+  channels: right ? 2 : 1,
+  read: (channel, from, out) =>
+    out.set((channel === 0 ? left : right!).subarray(from, from + out.length)),
+});
+
 const noise = filled((i) => Math.sin(i * 0.37) * 0.8);
 const sounds = new Map<string, Samples>([
-  [hash('a'), { channels: [noise] }],
-  [hash('b'), { channels: [filled(() => 0.25)] }],
-  [hash('c'), { channels: [filled(() => 0.1), filled(() => -0.1)] }],
+  [hash('a'), samplesOf(noise)],
+  [hash('b'), samplesOf(filled(() => 0.25))],
+  [
+    hash('c'),
+    samplesOf(
+      filled(() => 0.1),
+      filled(() => -0.1),
+    ),
+  ],
 ]);
 
 function clip(id: string, letter: string, fields: Partial<Clip> = {}): Clip {
@@ -171,7 +184,7 @@ describe('the plan', () => {
 describe('waveforms', () => {
   it('show the extremes and the loudness at every zoom', async () => {
     const wave = filled((i) => (i === 7777 ? 1 : 0.5 * Math.sin(i / 5)), RATE);
-    const peaks = await peaksOf({ channels: [wave] });
+    const peaks = await peaksOf(samplesOf(wave));
     for (const step of [16, 100, 700, 5000]) {
       const shown = columns(peaks, 0, step, Math.ceil(RATE / step));
       const highest = shown.findIndex(({ high }) => high === 1);

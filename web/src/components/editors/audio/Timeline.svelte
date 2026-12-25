@@ -35,6 +35,7 @@
   const SNAP_PX = 8;
   const THRESHOLD_PX = 4;
   const SCROLL_EDGE_PX = 36;
+  const MIN_PAGE_S = 1;
 
   let scroller: HTMLElement;
   let outer = $state(0);
@@ -70,9 +71,10 @@
     };
   });
 
-  /** Keeps the playhead in sight, a page at a time. */
+  /** Keeps the playhead in sight, a page at a time. Close up, that would only flicker. */
   $effect(() => {
-    if (deck.playing && !drag) view.reveal(deck.position);
+    const seconds = (view.width * view.scale) / RATE;
+    if (deck.playing && !drag && seconds > MIN_PAGE_S) view.reveal(deck.position);
   });
 
   function onwheel(event: WheelEvent) {
@@ -247,8 +249,10 @@
     click = null;
     pressed = null;
     met = null;
-    if (current) current[how]();
-    else if (how === 'end') clicked?.();
+    if (current) {
+      current[how]();
+      desk.track = desk.selected[0]?.track ?? desk.track;
+    } else if (how === 'end') clicked?.();
   }
 
   /** Returns whether there was something to stop. */
@@ -358,6 +362,7 @@
     {/each}
 
     <div class={['below', { target: dropAt !== null && dropAt.row >= desk.tracks.length }]}>
+      <div class="side"></div>
       <div class="hint">
         {#each desk.expected.keys() as source (source)}
           {const state = $derived(desk.sounds.stateOf(source.asset))}
@@ -511,18 +516,17 @@
   }
 
   .below {
+    display: flex;
     flex: 1;
     min-height: 76px;
-    padding-left: var(--head);
-    background: linear-gradient(var(--surface), var(--surface)) 0 0 / var(--head) 100% no-repeat;
-    background-attachment: local;
   }
 
   .hint {
     position: sticky;
     left: calc(var(--head) + 16px);
-    width: fit-content;
+    align-self: start;
     max-width: calc(var(--view) - var(--head) - 32px);
+    margin-left: 16px;
     padding: 22px 0;
   }
 
@@ -554,7 +558,9 @@
   }
 
   .loop {
-    background: color-mix(in oklab, var(--accent) 9%, transparent);
+    border: solid color-mix(in oklab, var(--accent) 55%, transparent);
+    border-width: 0 1px;
+    background: color-mix(in oklab, var(--accent) 4%, transparent);
   }
 
   .met {
@@ -584,7 +590,11 @@
     height: var(--strip);
     margin: 0;
     border: 0;
-    background: none;
+    background: var(--canvas);
+  }
+
+  .narrow .below .side {
+    display: none;
   }
 
   .narrow .lane {

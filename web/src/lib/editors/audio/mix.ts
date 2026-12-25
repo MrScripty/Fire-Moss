@@ -7,16 +7,22 @@
  */
 import type { Piece } from './plan';
 
-/** A decoded sound at 48 kHz, one array per channel, with one or two of them. */
+/**
+ * A decoded sound at 48 kHz. It is read in parts and never handed out as a whole:
+ * Firefox empties the arrays of an `AudioBuffer` as soon as it is played.
+ */
 export interface Samples {
-  channels: readonly Float32Array[];
+  length: number;
+  channels: 1 | 2;
+  /** Fills `out` with the samples from `from` on. */
+  read(channel: number, from: number, out: Float32Array<ArrayBuffer>): void;
 }
 
 export type Sounds = ReadonlyMap<string, Samples>;
 
 /** One channel is enough when none of the sounds has more. */
 export function channelsOf(pieces: readonly Piece[], sounds: Sounds): 1 | 2 {
-  return pieces.some(({ asset }) => (sounds.get(asset)?.channels.length ?? 1) > 1) ? 2 : 1;
+  return pieces.some(({ asset }) => sounds.get(asset)?.channels === 2) ? 2 : 1;
 }
 
 /** Adds what is heard from `start` on to `out`, which begins silent. */
@@ -28,23 +34,27 @@ export function mixInto(
 ): void {
   const end = start + out[0]!.length;
   for (const piece of pieces) {
-    if (piece.at >= end || piece.at + piece.length <= start) continue;
+    const from = Math.max(start, piece.at);
+    const until = Math.min(end, piece.at + piece.length);
+    if (from >= until) continue;
     const sound = sounds.get(piece.asset);
     if (!sound) throw new Error('A sound of this mix is not here');
+    const source = new Float32Array(until - from);
     out.forEach((channel, index) => {
-      add(channel, start, piece, sound.channels[index] ?? sound.channels[0]!);
+      if (index < sound.channels) sound.read(index, piece.from + from - piece.at, source);
+      add(channel.subarray(from - start, until - start), piece, from - piece.at, source);
     });
   }
 }
 
-function add(out: Float32Array, start: number, piece: Piece, source: Float32Array): void {
-  const { at, from, curve } = piece;
+/** Both `out` and `source` begin at sample `start` of the piece. */
+function add(out: Float32Array, { curve }: Piece, start: number, source: Float32Array): void {
   for (let i = 1; i < curve.length; i += 1) {
     const [[a, first], [b, last]] = [curve[i - 1]!, curve[i]!];
     const slope = (last - first) / (b - a);
-    const until = Math.min(b, start + out.length - at, source.length - from);
-    for (let t = Math.max(a, start - at); t < until; t += 1) {
-      out[at + t - start]! += source[from + t]! * (first + slope * (t - a));
+    const until = Math.min(b, start + out.length);
+    for (let t = Math.max(a, start); t < until; t += 1) {
+      out[t - start]! += source[t - start]! * (first + slope * (t - a));
     }
   }
 }

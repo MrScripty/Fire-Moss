@@ -13,6 +13,7 @@ On a board you can:
 - drop in pictures, audio (MP3 and others), video, 3D models (`.glb`, `.stl`, `.obj`) and any other file
 - drag files of one kind onto each other to collect them in a gallery
 - put a newer version of a file in the place of the old one, and compare the two
+- cut, arrange and layer sounds, alone or with others, without changing the original files
 - let the board follow a file or folder on your computer, and add a version whenever a program saves
 - divide a large board into named areas, and send someone a link that opens it right there
 - search everything on it, spreadsheet cells, comments and file names included
@@ -58,6 +59,7 @@ around. Changes made apart are merged when people meet again. Two things follow 
 | People on a board at once | 32 other people; voice and shared screens send one stream per person, so expect fewer to be comfortable |
 | File size | 100 MB |
 | Spreadsheets | 26 columns and 200 rows |
+| Editing sound | 30 minutes of source files at once, 40 tracks, 1000 clips |
 | Shared screens | A few pictures per second, without sound, for people who cannot be reached directly. Phone browsers can watch but not share |
 | Browsers | Tested in Chromium and Firefox. Safari has not been tried |
 
@@ -88,6 +90,12 @@ key.
   equally loud unless you turn that off; pictures lie beside or over each other; videos and 3D models
   move together. Only you see what you compare. Earlier versions are downloaded when you look at them, and
   a saved copy of the board includes them all.
+- **Editing sound:** double-click an audio clip, or select it and choose **Edit**. S cuts at the playhead, the ends
+  of a clip trim it, and dots at its top fade it in and out. Drag clips along the time and between tracks; they meet
+  edges, the playhead and the ruler unless you hold Alt. Tracks play together. Within one track, the clip that starts
+  later covers the other. **Add sound** takes files from your computer and any audio or video on the board. Everyone
+  who can edit sees changes at once, and the board plays the earlier sound until someone chooses **Save**, which adds
+  the mix as a new version. The arrangement stays with the clip, so you can always change it further.
 - **Linked files and folders:** in Chrome and Edge, open **Files on this board** and link a file or folder on your
   computer. When a program saves, everyone gets the new version. Fire Moss only reads, and only while the board
   is open in your browser. After a reload, one click allows it again.
@@ -291,8 +299,9 @@ Why it is built this way is recorded in `docs/decisions`:
 [comments](docs/decisions/0006-comments.md),
 [versions of files](docs/decisions/0007-versions-of-files.md),
 [board history](docs/decisions/0008-board-history.md),
-[finding your way on a large board](docs/decisions/0009-finding-your-way.md) and
-[lending AI models to the board](docs/decisions/0010-lending-models.md).
+[finding your way on a large board](docs/decisions/0009-finding-your-way.md),
+[lending AI models to the board](docs/decisions/0010-lending-models.md) and
+[editing sound](docs/decisions/0013-editing-sound.md).
 
 ### Publishing
 
@@ -305,4 +314,5 @@ programs to a GitHub release when a tag like `keeper-v0.1.0` is pushed. The numb
 
 ## Licence
 
-See [LICENSE](LICENSE).
+See [LICENSE](LICENSE). The sound editor includes [Mediabunny](https://github.com/Vanilagy/mediabunny), unchanged, under the
+Mozilla Public License 2.0; its source is there.

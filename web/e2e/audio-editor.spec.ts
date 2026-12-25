@@ -134,6 +134,15 @@ test('two people arrange one sound together, in different browsers', async ({ pe
   await goTo(ana, '1 second');
   await ana.page.keyboard.press('s');
   await expect(clips(ben)).toHaveCount(2);
+  // The space bar plays, also after a button was clicked with the mouse.
+  const mute = editorOf(ben, 'voice.wav').getByRole('button', { name: 'Mute voice' });
+  await mute.click();
+  await mute.click();
+  await ben.page.keyboard.press('Space');
+  await expect(ben.page.getByRole('button', { name: 'Pause' })).toBeVisible();
+  await expect(mute).toHaveAttribute('aria-pressed', 'false');
+  await ben.page.keyboard.press('Space');
+
   // Ben deletes the start and adds something, which Ana sees and does not undo.
   await clips(ben).first().click();
   await ben.page.keyboard.press('Delete');
@@ -211,6 +220,58 @@ test('someone else’s file in the place of an arranged sound is pointed out', a
   await expect(editor).toBeHidden();
 });
 
+test('the keyboard alone is enough', async ({ person }) => {
+  const [ana, cleo] = [await person('Ana'), await person('Cleo')];
+  const { page } = ana;
+  await ana.startBoard();
+  const link = await ana.inviteLink('Can only look');
+  await ana.addFiles(tone('voice.wav', LOW, 4));
+  await itemOf(ana, 'voice.wav').focus();
+  await page.keyboard.press('Enter');
+  await expect(clips(ana)).toHaveCount(1);
+
+  await goTo(ana, '1 second');
+  await page.keyboard.press('Tab');
+  // Past the name, the buttons and the volume of the track.
+  for (let i = 0; i < 4; i += 1) await page.keyboard.press('Tab');
+  await expect(clips(ana).first()).toBeFocused();
+  await page.keyboard.press('[');
+  await expect(clips(ana, 'starts at 1 second, 3 seconds long')).toBeFocused();
+  await page.keyboard.press('Control+d');
+  await expect(clips(ana, 'starts at 4 seconds, 3 seconds long')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(clips(ana, 'starts at 1 second')).toHaveAttribute('aria-pressed', 'true');
+  await expect(clips(ana, 'starts at 4 seconds')).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Shift+Delete');
+  await expect(clips(ana, 'starts at 1 second, 3 seconds long')).toBeVisible();
+  await expect(clips(ana)).toHaveCount(1);
+  await expect(page.getByText('Deleted 1 clip')).toBeAttached();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(editorOf(ana, 'voice.wav')).toBeHidden();
+
+  // Someone who may only look is told that there is more, and cannot open it.
+  await cleo.join(link);
+  await expect(itemOf(cleo, 'voice.wav').getByText('Edited, not saved yet')).toBeVisible();
+  await itemOf(cleo, 'voice.wav').dblclick({ position: { x: 60, y: 14 } });
+  await expect(cleo.page.getByRole('dialog')).toBeHidden();
+});
+
+/** So long that a page could not hold it decoded, and small as a file. */
+function lecture(minutes: number): Buffer {
+  const rate = 3000;
+  const sound = Buffer.alloc(44 + rate * 60 * minutes, 128);
+  wav(0, 0).copy(sound);
+  sound.writeUInt32LE(sound.length - 8, 4);
+  sound.writeUInt16LE(1, 22);
+  sound.writeUInt32LE(rate, 24);
+  sound.writeUInt32LE(rate, 28);
+  sound.writeUInt16LE(1, 32);
+  sound.writeUInt16LE(8, 34);
+  sound.writeUInt32LE(sound.length - 44, 40);
+  return sound;
+}
+
 test('files that cannot be read are named, and nothing else is lost', async ({ person }) => {
   const ana = await person('Ana');
   await ana.startBoard();
@@ -226,5 +287,7 @@ test('files that cannot be read are named, and nothing else is lost', async ({ p
   ]);
   await expect(editor.getByRole('alert')).toContainText('This browser cannot read broken.wav');
   await expect(clips(ana, /bell.wav/)).toBeVisible();
+  await addSounds(ana, [{ ...tone('lecture.wav', LOW, 0), buffer: lecture(45) }]);
+  await expect(editor.getByRole('alert')).toContainText('lecture.wav is 45 minutes long');
   await expect(clips(ana)).toHaveCount(2);
 });

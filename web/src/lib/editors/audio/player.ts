@@ -9,6 +9,8 @@ const FADE_S = 0.005;
 /** How long before a loop starts again that is prepared. */
 const AHEAD_S = 0.6;
 const CHECK_MS = 100;
+/** A sound card that is busy or was unplugged can keep a page waiting for ever. */
+const START_MS = 6000;
 
 export type Buffers = ReadonlyMap<string, AudioBuffer>;
 
@@ -87,8 +89,11 @@ export class Player {
     return Math.min(run.to, Math.max(run.from, Math.round((heard - run.zero) * RATE)));
   }
 
+  /** Rejects when the browser does not get to play anything. */
   async play(): Promise<void> {
-    await this.#context.resume();
+    const started = this.#context.resume().then(() => true);
+    const late = new Promise<false>((resolve) => setTimeout(() => resolve(false), START_MS));
+    if (!(await Promise.race([started, late]))) throw new Error('The sound output did not start');
     if (this.#playing || this.#context.state === 'closed') return;
     if (!this.#loop && this.#rest >= this.#length) this.#rest = 0;
     this.#playing = true;

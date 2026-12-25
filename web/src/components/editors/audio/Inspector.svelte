@@ -41,7 +41,7 @@
   const seconds = (samples: number) => String(Math.round((samples / RATE) * 100) / 100);
 </script>
 
-<div class="inspector" role="toolbar" aria-label={first ? 'Chosen clips' : 'Chosen track'}>
+<div class="inspector" role="group" aria-label={first ? 'Chosen clips' : 'Chosen track'}>
   <button class="wide" disabled={!canCut} title="Cut at the playhead (S)" onclick={onCut}>
     <Icon name="cut" size={18} /> Cut
   </button>
@@ -54,6 +54,7 @@
     </button>
     <button
       class="wide"
+      aria-label="Delete and close gap"
       title="Delete, and move what follows on the track up (Shift+Del)"
       onclick={() => onRemove(true)}
     >

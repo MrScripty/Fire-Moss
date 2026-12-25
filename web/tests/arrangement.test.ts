@@ -300,6 +300,20 @@ describe('an arranged item', () => {
     expect(isReplaced(entry)).toBe(false);
   });
 
+  it('goes back to the original when everything is undone after saving', () => {
+    const { board, id, entry } = boardWith();
+    const me = Symbol('me');
+    const history = new BoardHistory(entry, new Set([me]));
+    noteBase(entry, sound('a'));
+    board.doc.transact(() => writeChange(entry, edit.split(start, new Set(), 4 * S)), me);
+    board.addVersion(id, { asset: hash('c'), name: 'c.weba', bytes: 5, mime: 'audio/webm' });
+    noteSaved(entry, hash('c'), decodeArrangement(entry)!);
+    history.undo();
+    expect(decodeArrangement(entry)).toEqual(start);
+    expect(saveState(entry)).toBe('changed');
+    expect(board.soundsOf(id)).toEqual(new Map([[hash('a'), 'a.wav']]));
+  });
+
   it('notices when someone puts another file in its place', () => {
     const { board, id, entry } = arranged();
     expect(isReplaced(entry)).toBe(false);

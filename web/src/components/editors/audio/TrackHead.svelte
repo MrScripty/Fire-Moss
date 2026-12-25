@@ -33,7 +33,10 @@
     placeholder={title}
     maxlength={MAX_TRACK_NAME}
     aria-label="Name of {title}"
-    onfocus={() => (desk.track = track.id)}
+    onfocus={() => {
+      desk.track = track.id;
+      desk.selection.clear();
+    }}
     onchange={(event) => rename(event.currentTarget.value)}
     onkeydown={(event) => {
       if (event.key === 'Enter') event.currentTarget.blur();
@@ -153,7 +156,11 @@
 
   .level {
     grid-column: 1 / -1;
-    margin-left: 6px;
+    margin-left: 7px;
+  }
+
+  .chosen {
+    background: color-mix(in oklab, var(--accent-tint) 50%, transparent);
   }
 
   @media (max-width: 720px) {

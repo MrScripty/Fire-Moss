@@ -112,7 +112,14 @@ export function stem(name: string): string {
 /** Null while nobody has changed anything. What is damaged is left out. */
 export function decodeArrangement(entry: Y.Map<unknown>): Arrangement | null {
   const base = decodeSound(entry.get(BASE));
-  if (!base || !isTouched(entry)) return null;
+  if (!base) return null;
+  if (!isTouched(entry)) {
+    // When everything is undone after a mix was saved, the item plays that mix,
+    // and what it was made from is still the sound at the beginning.
+    const asset = entry.get('asset');
+    const isMix = decodeSaved(entry).results.some((result) => result === asset);
+    return isMix ? untouched(base) : null;
+  }
 
   const clips = new Map<string, Clip>();
   const tracks = new Map<string, Track>();
@@ -252,6 +259,7 @@ export function startOver(entry: Y.Map<unknown>, sound: Sound): void {
   for (const key of [...entry.keys()]) {
     if (key.startsWith(CLIP) || key.startsWith(TRACK)) entry.delete(key);
   }
+  entry.delete(SAVED);
   entry.set(BASE, { ...sound });
 }
 
@@ -348,15 +356,11 @@ function shortHash(text: string): string {
 
 /** What the sounds are called, by hash: also the one it started with, which undo can bring back. */
 export function soundsIn(entry: Y.Map<unknown>): Map<string, string> {
-  const base = decodeSound(entry.get(BASE));
-  const clips = decodeArrangement(entry)?.clips ?? [];
-  if (clips.length === 0 && !isTouched(entry)) return new Map();
-  return new Map(
-    [...(base ? [base] : []), ...clips.map(({ sound }) => sound)].map(({ asset, name }) => [
-      asset,
-      name,
-    ]),
-  );
+  const arrangement = decodeArrangement(entry);
+  if (!arrangement) return new Map();
+  const base = decodeSound(entry.get(BASE))!;
+  const sounds = [base, ...arrangement.clips.map(({ sound }) => sound)];
+  return new Map(sounds.map(({ asset, name }) => [asset, name]));
 }
 
 /** Where the last clip ends. */

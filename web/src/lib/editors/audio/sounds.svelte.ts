@@ -74,14 +74,16 @@ export class Sounds {
       const long = bytes > MAX_BYTES ? `${name} is ${Math.round(seconds / 60)} minutes long. ` : '';
       return {
         status: 'failed',
-        why: `${long}The editor can hold ${MAX_MINUTES} minutes of sound at once.`,
+        why: `${long}The editor can hold ${MAX_MINUTES} minutes of sound at once`,
       };
     }
     // Decodes at the rate that everything here is counted in.
     const context = new OfflineAudioContext(1, 1, RATE);
     const buffer = inStereo(await context.decodeAudioData(await blob.arrayBuffer()));
-    const samples = {
-      channels: Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i)),
+    const samples: Samples = {
+      length: buffer.length,
+      channels: buffer.numberOfChannels === 2 ? 2 : 1,
+      read: (channel, from, out) => buffer.copyFromChannel(out, channel, from),
     };
     this.#sizes.set(asset, buffer.length * buffer.numberOfChannels * 4);
     return { status: 'ready', buffer, samples, peaks: await peaksOf(samples) };
