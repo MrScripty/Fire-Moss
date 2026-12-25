@@ -95,6 +95,58 @@ test('a holiday chosen for the board reaches everyone, and never gets in the way
   expect((await edge(ben)).animationName).toBe('none');
 });
 
+test('each holiday comes with its own scene and trim', async ({ person }) => {
+  const ana = await person('Ana', { holidays: true });
+  await ana.page.clock.setSystemTime(new Date('2027-02-04T12:00:00'));
+  await ana.startBoard();
+  await writeNote(ana, 'Dumplings');
+  await shown(ana, 'mist');
+  // The eve of Lunar New Year counts too.
+  for (const [day, occasion] of [
+    ['2027-02-05', 'lunar-new-year'],
+    ['2027-02-06', 'lunar-new-year'],
+    ['2027-10-31', 'halloween'],
+    ['2027-12-24', 'christmas'],
+  ] as const) {
+    await becomes(ana, `${day}T12:00:00`);
+    await shown(ana, occasion);
+    await expect(trim(ana)).toHaveAttribute('data-trim', occasion);
+    const pictures = await note(ana).evaluate((card) =>
+      ['::before', '::after'].map((part) => getComputedStyle(card, part).backgroundImage),
+    );
+    expect(pictures.every((picture) => picture.includes('url('))).toBe(true);
+  }
+  await becomes(ana, '2027-12-26T12:00:00');
+  await shown(ana, 'mist');
+  await expect(trim(ana)).not.toHaveAttribute('data-trim');
+});
+
+test('weather moves behind the items and leaves them as they are', async ({ person }) => {
+  const [ana, ben] = [await person('Ana'), await person('Ben')];
+  await ana.startBoard();
+  await ben.join(await ana.inviteLink());
+  await ana.sees(ben);
+  const picture = () =>
+    ben.board
+      .locator('.backdrop canvas')
+      .evaluate((element) => (element as HTMLCanvasElement).toDataURL());
+  for (const name of ['Clear', 'Rain', 'Storm', 'Snow', 'Fog']) {
+    await settings(ana).click();
+    await ana.page.getByRole('group', { name: 'Weather' }).getByText(name, { exact: true }).click();
+    await save(ana);
+    await shown(ben, name.toLowerCase());
+    const before = await picture();
+    await expect.poll(async () => (await picture()) !== before, { message: name }).toBe(true);
+    await expect(trim(ben)).not.toHaveAttribute('data-trim');
+  }
+  await settings(ben).click();
+  await ben.page.getByRole('checkbox', { name: 'Let backgrounds move on my screen' }).uncheck();
+  await save(ben);
+  const still = await picture();
+  await ben.page.waitForTimeout(400);
+  expect(await picture()).toBe(still);
+});
+
 for (const firefox of [false, true]) {
   test(`a greeting is heard once on the day, in ${firefox ? 'Firefox' : 'Chromium'}`, async ({
     person,
@@ -117,6 +169,8 @@ for (const firefox of [false, true]) {
     await ana.page.mouse.click(600, 400);
     await expect.poll(heard).toEqual(['christmas-greeting 4 s']);
     await ana.page.mouse.click(600, 400);
+    // Firefox reports a connection that a reload cuts off as an error of the page.
+    if (firefox) return;
     await ana.page.reload();
     await expect(ana.board).toBeVisible();
     await ana.page.mouse.click(600, 400);

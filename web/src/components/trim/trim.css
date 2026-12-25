@@ -37,12 +37,73 @@
   }
 }
 
-[data-trim='christmas'][data-lively] > .item::after {
-  animation: trim-breathe 5s ease-in-out infinite alternate;
+/* A gold rim, a sprig of plum blossom behind a corner, and a tassel. */
+[data-trim='lunar-new-year'] > .item {
+  &::before {
+    inset: -16px;
+    border-radius: 27px;
+    outline: 2px solid light-dark(#d2a24a, #b98a3c);
+    outline-offset: -16px;
+    background: url('./blossom.svg') 0 0 / min(96px, 60%) auto no-repeat;
+  }
+
+  &::after {
+    top: 100%;
+    right: 26px;
+    width: 24px;
+    height: 40px;
+    background: url('./tassel.svg') center / contain no-repeat;
+    transform-origin: top;
+  }
+}
+
+/* A web below one end, and who made it below the other. */
+[data-trim='halloween'] > .item {
+  &::before {
+    inset: 0 0 -34px;
+    background: url('./web.svg') 9px 100% / min(150px, 60%) 34px no-repeat;
+  }
+
+  &::after {
+    top: calc(100% - 26px);
+    right: 30px;
+    width: 24px;
+    height: 60px;
+    background: url('./spider.svg') center / contain no-repeat;
+  }
+}
+
+[data-lively] {
+  &[data-trim='christmas'] > .item::after {
+    animation: trim-breathe 5s ease-in-out infinite alternate;
+  }
+
+  &[data-trim='lunar-new-year'] > .item::after {
+    animation: trim-swing 3.6s ease-in-out infinite alternate;
+  }
+
+  &[data-trim='halloween'] > .item::after {
+    animation: trim-lower 6s ease-in-out infinite alternate;
+  }
 }
 
 @keyframes trim-breathe {
   from {
     opacity: 0.35;
+  }
+}
+
+@keyframes trim-swing {
+  from {
+    transform: rotate(-3.5deg);
+  }
+  to {
+    transform: rotate(3.5deg);
+  }
+}
+
+@keyframes trim-lower {
+  from {
+    transform: translateY(-11px);
   }
 }
