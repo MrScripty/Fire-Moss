@@ -1,0 +1,96 @@
+import { expect, test, type Person } from './people';
+
+const settings = (person: Person) => person.page.getByRole('button', { name: 'Board settings' });
+const save = (person: Person) => person.page.getByRole('button', { name: 'Save changes' }).click();
+const shown = (person: Person, name: string) =>
+  expect(person.board.locator(`.backdrop.${name}`)).toHaveCount(1);
+const trim = (person: Person) => person.board.locator('.world');
+const note = (person: Person) => person.board.locator('[data-type=note]');
+
+/** Moves the clock of the page, which looks at the day again when it is shown. */
+async function becomes(person: Person, time: string): Promise<void> {
+  await person.page.clock.setSystemTime(new Date(time));
+  await person.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+}
+
+async function writeNote(person: Person, text: string): Promise<void> {
+  await person.page.mouse.dblclick(500, 300);
+  await person.page.keyboard.type(text);
+  await person.page.keyboard.press('Escape');
+}
+
+test('on Christmas the screen dresses up by itself, for who wants that, and only that day', async ({
+  person,
+}) => {
+  const [ana, ben] = [await person('Ana', { holidays: true }), await person('Ben')];
+  await ana.page.clock.setSystemTime(new Date('2026-12-23T22:00:00'));
+  await ana.startBoard();
+  await ben.join(await ana.inviteLink());
+  await ana.sees(ben);
+  await writeNote(ana, 'Mulled wine');
+  await shown(ana, 'mist');
+  await expect(trim(ana)).not.toHaveAttribute('data-trim');
+
+  await becomes(ana, '2026-12-24T08:00:00');
+  await shown(ana, 'christmas');
+  await expect(trim(ana)).toHaveAttribute('data-trim', 'christmas');
+  await expect(note(ben)).toBeVisible();
+  await shown(ben, 'mist');
+  await expect(trim(ben)).not.toHaveAttribute('data-trim');
+
+  // Settings say why the chosen background is not the one on screen, and it can be had back.
+  await settings(ana).click();
+  await expect(ana.page.getByRole('radio', { name: 'Mist' })).toBeChecked();
+  await expect(ana.page.getByText('It is Christmas')).toBeVisible();
+  await ana.page.getByText('Grid', { exact: true }).click();
+  await save(ana);
+  await shown(ben, 'grid');
+  await shown(ana, 'christmas');
+  await settings(ana).click();
+  await ana.page.getByRole('checkbox', { name: /^Dress up on/ }).uncheck();
+  await expect(ana.page.getByText('It is Christmas')).toHaveCount(0);
+  await shown(ana, 'grid');
+  await ana.page.getByRole('button', { name: 'Cancel' }).click();
+  await shown(ana, 'christmas');
+
+  await becomes(ana, '2026-12-26T00:01:00');
+  await shown(ana, 'grid');
+  await expect(trim(ana)).not.toHaveAttribute('data-trim');
+});
+
+test('a holiday chosen for the board reaches everyone, and never gets in the way', async ({
+  person,
+}) => {
+  const [ana, ben] = [await person('Ana'), await person('Ben')];
+  await ana.startBoard();
+  await ben.join(await ana.inviteLink());
+  await ana.sees(ben);
+  await writeNote(ana, 'Gifts');
+  await expect(note(ben)).toBeVisible();
+  const before = await note(ben).boundingBox();
+
+  await settings(ana).click();
+  await ana.page.getByText('Christmas', { exact: true }).click();
+  await save(ana);
+  for (const someone of [ana, ben]) {
+    await shown(someone, 'christmas');
+    await expect(trim(someone)).toHaveAttribute('data-trim', 'christmas');
+  }
+
+  expect(await note(ben).boundingBox()).toEqual(before);
+  const edge = (person: Person) =>
+    note(person).evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const { content, animationName } = getComputedStyle(element, '::after');
+      // Just below the card, where the lights hang.
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.bottom + 8);
+      return { content, animationName, caught: hit?.closest('[data-item]') !== null };
+    });
+  expect(await edge(ben)).toEqual({ content: '""', animationName: 'trim-breathe', caught: false });
+
+  // Who wants no movement gets none here either.
+  await settings(ben).click();
+  await ben.page.getByRole('checkbox', { name: 'Let backgrounds move on my screen' }).uncheck();
+  await save(ben);
+  expect((await edge(ben)).animationName).toBe('none');
+});

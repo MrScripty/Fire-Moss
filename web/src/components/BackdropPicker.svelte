@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { MOVING, STILL, type Backdrop as Kind } from '../lib/board/backdrop';
+  import { HOLIDAYS, MOVING, STILL, type Backdrop as Kind } from '../lib/board/backdrop';
+  import { oneOf } from '../lib/decode';
+  import { effects } from '../lib/effects/effects.svelte';
   import { motion } from '../lib/motion.svelte';
   import Backdrop from './Backdrop.svelte';
 
@@ -16,14 +18,33 @@
     embers: 'Embers',
     tides: 'Tides',
     ripples: 'Ripples',
+    christmas: 'Christmas',
   };
+  const today = $derived(oneOf(effects.today, HOLIDAYS));
+  const GROUPS = [
+    { name: 'Still', kinds: STILL },
+    { name: 'Moving', kinds: MOVING },
+    { name: 'Holidays', kinds: HOLIDAYS },
+  ] as const;
 </script>
 
-<fieldset aria-describedby={canChoose ? 'backdrop-help' : undefined}>
+<fieldset aria-describedby={canChoose ? 'backdrop-today backdrop-help' : undefined}>
   <legend>Board background</legend>
   {#if canChoose}
-    {#each [STILL, MOVING] as kinds (kinds)}
-      <div class="options">
+    {#if today}
+      <p id="backdrop-today" class="today">
+        It is {NAMES[today]}, so that is what you see. The board’s own background comes back when
+        the holiday is over, or now if you turn off dressing up below.
+      </p>
+    {/if}
+    {#each GROUPS as { name, kinds } (name)}
+      <div
+        class="options"
+        role="group"
+        aria-label={name}
+        style:--columns={kinds === HOLIDAYS ? 3 : 5}
+      >
+        <span class="kinds" aria-hidden="true">{name}</span>
         {#each kinds as kind (kind)}
           <label>
             <input type="radio" name="backdrop" value={kind} bind:group={chosen} />
@@ -54,12 +75,27 @@
 
   .options {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
     gap: 8px;
   }
 
   .options + .options {
-    margin-top: 10px;
+    margin-top: 12px;
+  }
+
+  .kinds {
+    grid-column: 1 / -1;
+    margin-bottom: -4px;
+    font-size: 13px;
+    color: var(--text-soft);
+  }
+
+  .today {
+    margin: 0 0 12px;
+    border-radius: 9px;
+    padding: 9px 12px;
+    background: var(--accent-tint);
+    color: var(--text);
   }
 
   .options label {

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { MediaQuery } from 'svelte/reactivity';
   import { devicePixelRatio } from 'svelte/reactivity/window';
-  import { isMoving, type Backdrop } from '../lib/board/backdrop';
+  import { isMoving, isScene, type Backdrop } from '../lib/board/backdrop';
   import { drawBackdrop } from '../lib/canvas/pattern';
   import { motion } from '../lib/motion.svelte';
   import { theme } from '../lib/theme.svelte';
@@ -20,15 +20,20 @@
   const FRAME_MS = 30;
 
   const systemDark = new MediaQuery('prefers-color-scheme: dark');
+  const reduced = new MediaQuery('prefers-reduced-motion: reduce');
+  const dark = $derived(theme.current === 'system' ? systemDark.current : theme.current === 'dark');
   let canvas = $state<HTMLCanvasElement>();
   let width = $state(0);
   let height = $state(0);
+
+  const seen = $derived(width > 0 && height > 0);
 
   /** Starts away from zero, where the waves are still too much in step. */
   let time = $state(40);
 
   $effect(() => {
-    if (!isMoving(kind) || !motion.allowed) return;
+    // Without a size it is in a dialog that is closed.
+    if (!isMoving(kind) || !motion.allowed || !seen) return;
     let last = performance.now();
     // Browsers pause this while the page is hidden.
     const tick = (now: number) => {
@@ -45,12 +50,14 @@
   $effect(() => {
     if (!canvas || kind === 'mist' || kind === 'plain') return;
     // The colour is read from the page, which does not say when it changes.
-    void [theme.current, systemDark.current];
+    void dark;
     const context = canvas.getContext('2d');
     if (!context) return;
     const density = devicePixelRatio.current ?? 1;
     const { color } = getComputedStyle(canvas);
-    drawBackdrop(context, kind, { x, y, zoom, width, height, density, color, time, small });
+    const flashes = motion.allowed && !reduced.current;
+    const view = { x, y, zoom, width, height, density, color, time, small, dark, flashes };
+    drawBackdrop(context, kind, view);
   });
 
   /** Mist is far away, so it follows the board only a little, and never leaves. */
@@ -68,7 +75,7 @@
     <div class="grain"></div>
   {:else if kind !== 'plain'}
     <canvas bind:this={canvas} bind:clientWidth={width} bind:clientHeight={height}></canvas>
-    {#if kind === 'aurora'}<div class="grain"></div>{/if}
+    {#if kind === 'aurora' || isScene(kind)}<div class="grain"></div>{/if}
   {/if}
 </div>
 
@@ -91,6 +98,14 @@
 
   .embers canvas {
     color: light-dark(rgb(214 84 52), rgb(255 138 84));
+  }
+
+  .christmas {
+    background: linear-gradient(
+      light-dark(#d3e0e7, #101a22),
+      light-dark(#e6eef0, #17252c) 62%,
+      light-dark(#f1f2ee, #22333a)
+    );
   }
 
   .cloud {
