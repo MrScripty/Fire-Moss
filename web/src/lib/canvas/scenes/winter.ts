@@ -12,6 +12,7 @@ import {
   type Color,
   type Paint,
 } from './kit';
+import { drawHaze, drawRidge, fir, shift, type Ridge } from './land';
 
 const WHITE: Color = [255, 255, 255];
 const AMBER: Color = [255, 186, 104];
@@ -61,118 +62,24 @@ function drawSnow(scene: Paint, wind: number, amount = 1): void {
   });
 }
 
-/** A hill of snow with firs on it, seen from far away. */
-interface Ridge {
-  /** Parts of the height of the view. */
-  at: number;
-  roll: number;
-  tree: number;
-  /** Trees for each 100 units. */
-  density: number;
-  seed: number;
-  ground: readonly [light: string, dark: string];
-  wood: readonly [light: string, dark: string];
-}
-
-const RIDGES: readonly Ridge[] = [
-  {
-    at: 0.86,
-    roll: 0.03,
-    tree: 0.075,
-    density: 6,
-    seed: 3,
-    ground: ['#e3ecef', '#2a3c45'],
-    wood: ['#bfd0d5', '#192830'],
-  },
-  {
-    at: 0.925,
-    roll: 0.028,
-    tree: 0.13,
-    density: 1.7,
-    seed: 8,
-    ground: ['#eff4f5', '#374c55'],
-    wood: ['#a3bcc0', '#14211f'],
-  },
-];
-
-const hill = ({ at, roll, seed }: Ridge, x: number, height: number): number =>
-  height * (at + roll * (Math.sin(x / 310 + seed) + 0.5 * Math.sin(x / 127 + seed * 2)));
-
-/** Branches hang a little, and no two trees are the same. */
-function fir(
-  context: CanvasRenderingContext2D,
-  x: number,
-  foot: number,
-  height: number,
-  seed: number,
-): void {
-  const tiers = Math.round(7 + chance(seed, 1) * 3 + height / 40);
-  const half = height * (0.17 + 0.05 * chance(seed, 2));
-  const crown = foot - height * 0.07;
-  const branch = (direction: 1 | -1, tier: number) => {
-    const share = (tier / tiers) ** 0.92;
-    const y = crown - height * 0.93 * (1 - share);
-    const out = half * share * (0.8 + 0.4 * chance(seed, tier, direction));
-    return { y, tip: x + direction * out, bend: x + direction * out * 0.42 };
-  };
-  const drop = (height / tiers) * 0.5;
-  context.moveTo(x, foot - height);
-  for (let tier = 1; tier <= tiers; tier += 1) {
-    const { y, tip, bend } = branch(1, tier);
-    context.quadraticCurveTo(bend, y - drop * 0.6, tip, y);
-    context.quadraticCurveTo(bend, y + drop * 0.1, x + (bend - x) * 0.9, y - drop * 0.35);
-  }
-  context.lineTo(x + height * 0.016, crown);
-  context.lineTo(x + height * 0.02, foot);
-  context.lineTo(x - height * 0.02, foot);
-  context.lineTo(x - height * 0.016, crown);
-  for (let tier = tiers; tier >= 1; tier -= 1) {
-    const { y, tip, bend } = branch(-1, tier);
-    context.lineTo(x + (bend - x) * 0.9, y - drop * 0.35);
-    context.quadraticCurveTo(bend, y + drop * 0.1, tip, y);
-    context.quadraticCurveTo(bend, y - drop * 0.6, x + (bend - x) * 0.3, y - drop * 1.7);
-  }
-  context.closePath();
-}
-
-function drawRidge(scene: Paint, ridge: Ridge, near: number): void {
-  const { height, dark, x, y } = scene;
-  const top = height * (ridge.at - ridge.tree - ridge.roll * 2 - 0.03);
-  const place = {
-    top,
-    bottom: height * 1.03,
-    margin: near + 10,
-    dx: -sway(x, near),
-    dy: -sway(y, near * 0.4),
-  };
-  still(scene, `ridge ${ridge.seed}`, place, (context, width) => {
-    const tint = (pair: readonly [string, string]) => pair[dark ? 1 : 0];
-    context.translate(0, -top);
-    context.fillStyle = tint(ridge.wood);
-    context.beginPath();
-    const step = 100 / ridge.density;
-    for (let at = -near - 40; at < width + near + 40; at += step) {
-      const seed = Math.round(at / step) + ridge.seed * 1000;
-      const spot = at + chance(seed, 5) * step;
-      // They stand in groups, with clearings between them.
-      if (chance(seed, 6) > 0.62 + 0.5 * Math.sin(spot / 190 + ridge.seed)) continue;
-      const tall = height * ridge.tree * (0.45 + 0.55 * chance(seed, 7));
-      fir(context, spot, hill(ridge, spot, height) + 3, tall, seed);
-    }
-    context.fill();
-    const ground = context.createLinearGradient(0, height * (ridge.at - 0.03), 0, height * 1.03);
-    ground.addColorStop(0, tint(ridge.ground));
-    ground.addColorStop(1, dark ? '#22323a' : '#f6f9f9');
-    context.fillStyle = ground;
-    context.beginPath();
-    context.moveTo(-near - 20, height * 1.1);
-    for (let at = -near - 20; at <= width + near + 20; at += 12) {
-      context.lineTo(at, hill(ridge, at, height));
-    }
-    context.lineTo(width + near + 20, height * 1.1);
-    context.fill();
-  });
-}
+const FAR: Ridge = {
+  at: 0.86,
+  roll: 0.03,
+  near: 8,
+  seed: 3,
+  ground: ['#e3ecef', '#2a3c45'],
+  foot: ['#f6f9f9', '#22323a'],
+  woods: { tall: 0.075, dense: 6, cover: 0, tint: ['#bfd0d5', '#192830'] },
+};
+const NEAR: Ridge = {
+  at: 0.925,
+  roll: 0.028,
+  near: 18,
+  seed: 8,
+  ground: ['#eff4f5', '#374c55'],
+  foot: ['#f6f9f9', '#22323a'],
+  woods: { tall: 0.13, dense: 1.7, cover: 0, tint: ['#a3bcc0', '#14211f'] },
+};
 
 /** Lights on a cord across the sky, so close that they are out of focus. */
 const CORDS = [
@@ -220,26 +127,24 @@ function drawCords({ context, width, height, x, y, time, dark }: Paint): void {
 
 /** One fir nearby, with lights in it. */
 function drawTree(scene: Paint): void {
-  const { context, width, height, x, y, time, dark } = scene;
+  const { context, width, height, time, dark } = scene;
   const near = 26;
   const tall = height * 0.27;
   const foot = height * 0.965;
   const middle = width * 0.84;
-  const place = {
+  const region = {
+    left: middle - tall * 0.3,
+    right: middle + tall * 0.3,
     top: foot - tall * 1.05,
-    bottom: height * 1.03,
-    margin: near + 10,
-    dx: -sway(x, near),
-    dy: -sway(y, near * 0.4),
+    bottom: foot + 2,
   };
-  still(scene, 'tree', place, (brush) => {
-    brush.translate(0, -place.top);
+  const { dx, dy } = shift(scene, near);
+  still(scene, 'tree', region, { dx, dy }, (brush) => {
     brush.fillStyle = dark ? '#101c1a' : '#7f9f9c';
     brush.beginPath();
     fir(brush, middle, foot, tall, 21);
     brush.fill();
   });
-  const [dx, dy] = [place.dx, place.dy];
   stamp(context, glow(AMBER), middle + dx, foot - tall * 0.42 + dy, tall * 0.72, dark ? 0.2 : 0.34);
   for (let light = 0; light < 30; light += 1) {
     const pick = (what: number) => chance(77, light, what);
@@ -258,8 +163,23 @@ function drawTree(scene: Paint): void {
 
 export function drawChristmas(scene: Paint): void {
   drawCords(scene);
-  drawRidge(scene, RIDGES[0]!, 8);
-  drawRidge(scene, RIDGES[1]!, 18);
+  drawRidge(scene, FAR);
+  drawRidge(scene, NEAR);
   drawTree(scene);
   drawSnow(scene, 5);
+}
+
+export function drawSnowfall(scene: Paint): void {
+  drawRidge(scene, FAR);
+  drawHaze(scene, {
+    color: scene.dark ? [150, 176, 190] : WHITE,
+    alpha: scene.dark ? 0.12 : 0.6,
+    at: 0.88,
+    thick: 0.13,
+    drift: 14,
+    banks: 6,
+    seed: 5,
+  });
+  drawRidge(scene, NEAR);
+  drawSnow(scene, 26, 1.8);
 }

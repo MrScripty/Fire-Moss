@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { HOLIDAYS, MOVING, STILL, type Backdrop as Kind } from '../lib/board/backdrop';
-  import { oneOf } from '../lib/decode';
+  import { HOLIDAYS, MOVING, STILL, WEATHER, type Backdrop as Kind } from '../lib/board/backdrop';
   import { effects } from '../lib/effects/effects.svelte';
   import { motion } from '../lib/motion.svelte';
   import Backdrop from './Backdrop.svelte';
@@ -18,12 +17,19 @@
     embers: 'Embers',
     tides: 'Tides',
     ripples: 'Ripples',
+    clear: 'Clear',
+    rain: 'Rain',
+    storm: 'Storm',
+    snow: 'Snow',
+    fog: 'Fog',
     christmas: 'Christmas',
+    'lunar-new-year': 'Lunar New Year',
+    halloween: 'Halloween',
   };
-  const today = $derived(oneOf(effects.today, HOLIDAYS));
   const GROUPS = [
     { name: 'Still', kinds: STILL },
     { name: 'Moving', kinds: MOVING },
+    { name: 'Weather', kinds: WEATHER },
     { name: 'Holidays', kinds: HOLIDAYS },
   ] as const;
 </script>
@@ -31,10 +37,10 @@
 <fieldset aria-describedby={canChoose ? 'backdrop-today backdrop-help' : undefined}>
   <legend>Board background</legend>
   {#if canChoose}
-    {#if today}
+    {#if effects.today}
       <p id="backdrop-today" class="today">
-        It is {NAMES[today]}, so that is what you see. The board’s own background comes back when
-        the holiday is over, or now if you turn off dressing up below.
+        It is {NAMES[effects.today]}, so that is what you see. The board’s own background comes back
+        when the holiday is over, or now if you turn off dressing up below.
       </p>
     {/if}
     {#each GROUPS as { name, kinds } (name)}

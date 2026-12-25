@@ -2,10 +2,20 @@
 import type { Scene } from '../../board/backdrop';
 import type { View } from '../pattern';
 import type { Paint } from './kit';
-import { drawChristmas } from './winter';
+import { drawHalloween } from './halloween';
+import { drawLunarNewYear } from './lunar';
+import { drawClear, drawFog, drawRain, drawStorm } from './weather';
+import { drawChristmas, drawSnowfall } from './winter';
 
 const SCENES: Record<Scene, (paint: Paint) => void> = {
+  clear: drawClear,
+  rain: drawRain,
+  storm: drawStorm,
+  snow: drawSnowfall,
+  fog: drawFog,
   christmas: drawChristmas,
+  'lunar-new-year': drawLunarNewYear,
+  halloween: drawHalloween,
 };
 
 /** The most that is painted: a large picture is made of soft things, and stretched instead. */

@@ -29,20 +29,20 @@ export const TURN = Math.PI * 2;
 export const sway = (at: number, reach: number): number => Math.sin(at / 1500) * reach;
 
 const sprites = new Map<string, HTMLCanvasElement>();
-const SPRITE = 128;
 
-/** A round thing that is drawn many times, so it is painted once. The brush works from -1 to 1. */
+/** A thing that is drawn many times, so it is painted once. The brush works from -1 to 1. */
 export function sprite(
   name: string,
   paint: (context: CanvasRenderingContext2D) => void,
+  size = 128,
 ): HTMLCanvasElement {
   let canvas = sprites.get(name);
   if (!canvas) {
     canvas = document.createElement('canvas');
-    canvas.width = canvas.height = SPRITE;
+    canvas.width = canvas.height = size;
     const context = canvas.getContext('2d');
     if (context) {
-      context.setTransform(SPRITE / 2, 0, 0, SPRITE / 2, SPRITE / 2, SPRITE / 2);
+      context.setTransform(size / 2, 0, 0, size / 2, size / 2, size / 2);
       paint(context);
     }
     sprites.set(name, canvas);
@@ -109,6 +109,13 @@ export function scatter(
   }
 }
 
+export interface Region {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
 const layers = new WeakMap<
   HTMLCanvasElement,
   Map<string, { key: string; image: HTMLCanvasElement }>
@@ -116,24 +123,17 @@ const layers = new WeakMap<
 
 /**
  * Draws a part of the scene that does not change by itself. It is painted once
- * for each size and theme, a little wider than the view, and then only moved.
+ * for each size and theme, and then only moved.
  */
 export function still(
-  scene: Paint,
+  { context, density, dark }: Paint,
   name: string,
-  {
-    top,
-    bottom,
-    margin,
-    dx,
-    dy,
-  }: { top: number; bottom: number; margin: number; dx: number; dy: number },
-  paint: (context: CanvasRenderingContext2D, width: number, height: number) => void,
+  { left, right, top, bottom }: Region,
+  { dx, dy }: { dx: number; dy: number },
+  paint: (context: CanvasRenderingContext2D) => void,
 ): void {
-  const { context, width, density, dark } = scene;
-  const height = bottom - top;
-  const across = Math.ceil((width + margin * 2) * density);
-  const down = Math.ceil(height * density);
+  const across = Math.ceil((right - left) * density);
+  const down = Math.ceil((bottom - top) * density);
   if (across < 1 || down < 1) return;
   const key = `${across} ${down} ${dark}`;
   const own = layers.get(context.canvas) ?? new Map();
@@ -146,11 +146,47 @@ export function still(
     const brush = image.getContext('2d');
     if (!brush) return;
     brush.scale(density, density);
-    brush.translate(margin, 0);
-    paint(brush, width, height);
+    brush.translate(-left, -top);
+    paint(brush);
     layer = { key, image };
     own.set(name, layer);
   }
+  // On whole pixels, which is several times faster than between them.
+  context.save();
+  context.resetTransform();
   context.globalAlpha = 1;
-  context.drawImage(layer.image, dx - margin, top + dy, across / density, down / density);
+  const [x, y] = [Math.round((left + dx) * density), Math.round((top + dy) * density)];
+  context.drawImage(layer.image, x, y);
+  context.restore();
+}
+
+const SOFT = { width: 256, height: 72 };
+let softer: CanvasRenderingContext2D | null = null;
+
+/**
+ * For large things without edges. They are painted tiny and stretched, which
+ * looks the same and costs a fraction. `top` and `bottom` are parts of the height.
+ */
+export function soft(
+  scene: Paint,
+  top: number,
+  bottom: number,
+  paint: (scene: Paint) => void,
+): void {
+  const { context, width, height } = scene;
+  if (!softer) {
+    const canvas = document.createElement('canvas');
+    canvas.width = SOFT.width;
+    canvas.height = SOFT.height;
+    softer = canvas.getContext('2d');
+    if (!softer) return;
+  }
+  const tall = (bottom - top) * height;
+  softer.resetTransform();
+  softer.clearRect(0, 0, SOFT.width, SOFT.height);
+  softer.scale(SOFT.width / width, SOFT.height / tall);
+  softer.translate(0, -top * height);
+  paint({ ...scene, context: softer });
+  context.globalAlpha = 1;
+  context.drawImage(softer.canvas, 0, top * height, width, tall);
 }

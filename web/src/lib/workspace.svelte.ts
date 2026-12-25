@@ -204,7 +204,7 @@ export class Workspace {
 
   /** What this person sees behind the items: on a holiday, not what the board has. */
   get scenery(): Backdrop {
-    return oneOf(effects.today, BACKDROPS) ?? this.backdrop;
+    return effects.today ?? this.backdrop;
   }
 
   /** The one switch for everything in the interface that changes the board. */
