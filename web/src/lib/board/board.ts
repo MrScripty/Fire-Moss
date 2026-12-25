@@ -37,6 +37,9 @@ const LOCAL = Symbol('local');
 /** Origin of local changes that are not worth undoing, like pressing play. */
 const TRANSIENT = Symbol('transient');
 
+/** Whether a change is something this person did, took back, had happen by itself, or was sent. */
+export type ChangedBy = 'me' | 'undo' | 'itself' | 'others';
+
 export type Patch = Partial<{
   x: number;
   y: number;
@@ -161,14 +164,18 @@ export class Board {
   }
 
   /** Calls back with the ids of items that were added, changed or removed. */
-  onItems(callback: (ids: Set<string>) => void): () => void {
-    const observer = (events: Y.YEvent<Y.AbstractType<unknown>>[]) => {
+  onItems(callback: (ids: Set<string>, by: ChangedBy) => void): () => void {
+    const observer = (
+      events: Y.YEvent<Y.AbstractType<unknown>>[],
+      { local, origin }: Y.Transaction,
+    ) => {
       const ids = new Set<string>();
       for (const event of events) {
         if (event.path.length > 0) ids.add(String(event.path[0]));
         else for (const key of event.changes.keys.keys()) ids.add(key);
       }
-      callback(ids);
+      const mine = origin === LOCAL ? 'me' : origin === this.undo ? 'undo' : 'itself';
+      callback(ids, local ? mine : 'others');
     };
     this.#items.observeDeep(observer);
     return () => this.#items.unobserveDeep(observer);
