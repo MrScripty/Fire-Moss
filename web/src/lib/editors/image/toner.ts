@@ -59,8 +59,13 @@ class Card {
 
   /** Throws when there is none that can do it. */
   constructor() {
-    const gl = this.canvas.getContext('webgl2', { depth: false, antialias: false });
-    if (!gl) throw new Error('WebGL 2 is not available');
+    const gl = this.canvas.getContext('webgl2', {
+      depth: false,
+      antialias: false,
+      // Browsers can imitate a graphics card, which takes longer than doing without.
+      failIfMajorPerformanceCaveat: true,
+    });
+    if (!gl) throw new Error('There is none that can do it');
     this.#gl = gl;
     const program = gl.createProgram();
     for (const [type, code] of [
@@ -153,7 +158,7 @@ export class Toner {
       try {
         this.#card = new Card();
       } catch (error) {
-        console.warn('Adjusting without the graphics card', error);
+        console.info('Adjusting without the graphics card', error);
       }
     }
     return this.#card;
@@ -203,13 +208,13 @@ export class Toner {
     const [w, h] = [right - left, bottom - top];
     this.#tile.width = w;
     this.#tile.height = h;
-    const context = contextOf(this.#tile);
+    const card = this.#ready();
+    const context = contextOf(this.#tile, card === null);
     context.drawImage(from, left, top, w, h, 0, 0, w, h);
 
     if (this.#cube?.adjust !== adjust) this.#cube = { adjust, cube: cubeOf(adjust) };
     const { cube } = this.#cube;
     let result = this.#tile;
-    const card = this.#ready();
     if (card) {
       card.draw(this.#tile, cube, sharpen(adjust), radius);
       // What was drawn is lost with it, so the other way does this tile again.

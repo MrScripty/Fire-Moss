@@ -39,6 +39,8 @@ export class PictureScreen {
   #copies = new Map<number, Layer>();
   /** The part that is looked at closely. */
   #detail: Layer | null = null;
+  /** What the light and colour were when it was made. */
+  #settled: Adjust = NEUTRAL;
   #toned = new WeakMap<Layer, { adjust: Adjust; layer: Layer }>();
 
   constructor(source: Source, toner: Toner, pictures: Pictures) {
@@ -98,16 +100,21 @@ export class PictureScreen {
         at,
       );
 
-    const detail = this.#detail;
+    const slow = this.#slow(adjust);
+    // Without a graphics card, it cannot follow a slider.
+    const detail = slow && !sameAdjust(adjust, this.#settled) ? null : this.#detail;
     const enough = detail !== null && covers(detail.part, this.#seen(view, shown));
     if (!enough) {
-      const slow = !sameAdjust(adjust, NEUTRAL) && !this.#toner.fast;
       // Where something shows through, two of them over each other would be seen.
       const alone = detail === null || this.#source.transparent;
       draw(this.#copy(slow ? SMALL_COPY_SIDE : COPY_SIDE), alone);
       if (!alone) draw(detail, true);
     } else draw(detail, true);
     context.restore();
+  }
+
+  #slow(adjust: Adjust): boolean {
+    return !sameAdjust(adjust, NEUTRAL) && !this.#toner.fast;
   }
 
   /** The part of the picture that is on the screen. */
@@ -128,9 +135,9 @@ export class PictureScreen {
   /** Prepares the pixels for the view as it is now. Returns whether that makes a difference. */
   sharpen(view: ScreenView, shown: Shown): boolean {
     const wanted = Math.min(1, view.scale * view.density);
-    const { canvas } = this.#copy(COPY_SIDE);
-    const slow = !sameAdjust(shown.adjust, NEUTRAL) && !this.#toner.fast;
-    if (slow || wanted <= (canvas.width / this.#size.w) * 1.05) {
+    const { canvas } = this.#copy(this.#slow(shown.adjust) ? SMALL_COPY_SIDE : COPY_SIDE);
+    this.#settled = shown.adjust;
+    if (wanted <= (canvas.width / this.#size.w) * 1.05) {
       const had = this.#detail !== null;
       this.#detail = null;
       return had;

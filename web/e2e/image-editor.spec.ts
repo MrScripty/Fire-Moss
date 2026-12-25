@@ -155,22 +155,30 @@ test('a picture is turned, straightened and resized with the keys alone', async 
   near(colours[1], RED);
 });
 
-/** What people get who have no graphics card, or whose browser blocks it. */
-async function withoutWebGl(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const original = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string) {
-      // eslint-disable-next-line prefer-rest-params
-      return kind.startsWith('webgl') ? null : original.apply(this, arguments as never);
-    } as typeof original;
-  });
+/** Decides whether there is a graphics card. The browsers of tests only imitate one. */
+async function graphicsCard(page: Page, there: boolean): Promise<void> {
+  await page.addInitScript((there) => {
+    const original = HTMLCanvasElement.prototype.getContext as (
+      this: HTMLCanvasElement,
+      kind: string,
+      options?: object,
+    ) => RenderingContext | null;
+    HTMLCanvasElement.prototype.getContext = function (kind: string, options?: object) {
+      if (!kind.startsWith('webgl')) return original.call(this, kind, options);
+      const { failIfMajorPerformanceCaveat: _, ...rest } = (options ??
+        {}) as WebGLContextAttributes;
+      if (there) document.documentElement.dataset.card = 'used';
+      return there ? original.call(this, kind, rest) : null;
+    } as typeof HTMLCanvasElement.prototype.getContext;
+  }, there);
 }
 
 test('light and colour look the same with and without a graphics card', async ({ person }) => {
   const results = [];
   for (const name of ['Ana', 'Ben']) {
     const one = await person(name);
-    if (name === 'Ben') await withoutWebGl(one.page);
+    const card = name === 'Ana';
+    await graphicsCard(one.page, card);
     await one.startBoard();
     await one.addFiles(PICTURE);
     await open(one);
@@ -180,6 +188,7 @@ test('light and colour look the same with and without a graphics card', async ({
     await one.page.getByRole('slider', { name: 'Sharpness' }).fill('50');
 
     await save(one);
+    await expect(one.page.locator('html[data-card]')).toHaveCount(card ? 1 : 0);
     await size(one).toEqual([400, 300]);
     const { colours } = await pixels(one, [
       [0.25, 0.25],
@@ -212,6 +221,15 @@ test('marks stay movable until the picture is saved', async ({ person }) => {
   await page.keyboard.press('v');
   await ana.drag(at(0.2, 0.2), at(0.7, 0.2));
   const cover = page.getByRole('button', { name: /^Cover\. The arrow keys/ });
+  // A corner does not jump to the pointer that takes hold of it beside its middle.
+  const width = page.getByRole('slider', { name: 'Size' });
+  const corner = at(0.8, 0.3);
+  await ana.drag([corner[0] + 5, corner[1] + 5], [corner[0] + 5, corner[1] + 5]);
+  const before = await width.inputValue();
+  await ana.drag([corner[0] + 5, corner[1] + 5], at(0.9, 0.4));
+  expect(Number(await width.inputValue())).toBeGreaterThan(Number(before));
+  await page.keyboard.press('Control+z');
+  await expect(width).toHaveValue(before);
   await expect(cover).toBeAttached();
 
   // Writes, and takes it away again.

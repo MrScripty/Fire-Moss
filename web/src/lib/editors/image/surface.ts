@@ -8,9 +8,12 @@ export function canvasOf(w: number, h: number): HTMLCanvasElement {
   return canvas;
 }
 
-/** Throws when the browser has no memory left for it. */
-export function contextOf(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
-  const context = canvas.getContext('2d');
+/**
+ * Throws when the browser has no memory left for it. `read` is for those whose
+ * pixels are read again and again, which the first use of a canvas decides.
+ */
+export function contextOf(canvas: HTMLCanvasElement, read = false): CanvasRenderingContext2D {
+  const context = canvas.getContext('2d', { willReadFrequently: read });
   if (!context) throw new Error('The browser has too little memory for a picture of this size');
   context.imageSmoothingQuality = 'high';
   return context;

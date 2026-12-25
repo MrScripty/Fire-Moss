@@ -72,7 +72,9 @@ export class Editing {
 
   readonly crop: Rect = $derived.by(() => cropOf(this.size, this.edit.frame));
   readonly result: Size = $derived.by(() => resultSize(this.size, this.edit));
-  readonly touched = $derived.by(() => !isUntouched(this.edit));
+  readonly touched = $derived.by(
+    () => !isUntouched(this.edit) || Boolean(this.writing?.text.trim()),
+  );
   readonly canUndo = $derived.by(() => this.#steps.past.length > 0);
   readonly canRedo = $derived.by(() => this.#steps.future.length > 0);
   readonly chosen: Mark | null = $derived.by(

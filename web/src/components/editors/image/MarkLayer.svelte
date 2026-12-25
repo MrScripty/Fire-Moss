@@ -20,21 +20,29 @@
   // svelte-ignore state_referenced_locally
   const { view } = editing;
 
+  /** Between small letters and the handles around them. */
+  const ROOM = 8;
   /** From the top edge to the handle that turns it. */
   const STEM = 26;
   let layer: HTMLElement;
   let pull: ((to: Point, shift: boolean) => void) | null = null;
 
   const chosen = $derived(editing.chosen);
+  const box = $derived.by(() => {
+    if (!chosen || isLineMark(chosen)) return null;
+    const around = boxOf(chosen);
+    if (chosen.kind !== 'text') return around;
+    const room = (2 * ROOM) / view.scale;
+    return { ...around, w: around.w + room, h: around.h + room };
+  });
   const corners = $derived.by((): Point[] => {
-    if (!chosen || isLineMark(chosen)) return [];
-    const box = boxOf(chosen);
+    if (!box) return [];
     return CORNERS.map((corner) => view.fromPicture(cornerOf(box, corner)));
   });
   const top = $derived.by((): Point | null => {
-    if (!chosen || !isBoxMark(chosen)) return null;
-    const edge = view.fromPicture(cornerOf(chosen, { x: 0, y: -1 }));
-    const middle = view.fromPicture(chosen);
+    if (!box || !chosen || !isBoxMark(chosen)) return null;
+    const edge = view.fromPicture(cornerOf(box, { x: 0, y: -1 }));
+    const middle = view.fromPicture(box);
     const length = Math.hypot(edge.x - middle.x, edge.y - middle.y) || 1;
     return {
       x: edge.x + ((edge.x - middle.x) / length) * STEM,
@@ -59,18 +67,22 @@
     return { left, top: above, width: right - left, height: below - above };
   }
 
-  function hold(event: PointerEvent, how: typeof pull) {
+  function at(event: PointerEvent): Point {
+    const box = layer.getBoundingClientRect();
+    return { x: event.clientX - box.left, y: event.clientY - box.top };
+  }
+
+  /** `held` is what is moved, on the picture. It does not jump to the pointer at the start. */
+  function hold(event: PointerEvent, held: Point, how: (to: Point, shift: boolean) => void) {
     if (event.button !== 0) return;
     event.stopPropagation();
     (event.currentTarget as Element).setPointerCapture(event.pointerId);
-    pull = how;
+    const [start, from] = [at(event), view.fromPicture(held)];
+    pull = (now, shift) =>
+      how(view.toPicture({ x: from.x + now.x - start.x, y: from.y + now.y - start.y }), shift);
   }
 
-  function onpointermove(event: PointerEvent) {
-    if (!pull) return;
-    const box = layer.getBoundingClientRect();
-    pull({ x: event.clientX - box.left, y: event.clientY - box.top }, event.shiftKey);
-  }
+  const onpointermove = (event: PointerEvent) => pull?.(at(event), event.shiftKey);
 
   function release() {
     if (pull) editing.settle();
@@ -81,9 +93,9 @@
     const mark = chosen;
     if (!mark || !isBoxMark(mark)) return;
     const least = 8 / view.scale;
-    hold(event, (to, shift) =>
+    hold(event, cornerOf(mark, corner), (to, shift) =>
       editing.changeMark(
-        resized(mark, corner, view.toPicture(to), least, shift || !isFree(mark)),
+        resized(mark, corner, to, least, shift || !isFree(mark)),
         `resize ${mark.id}`,
       ),
     );
@@ -93,8 +105,8 @@
     const mark = chosen;
     if (!mark || !isBoxMark(mark)) return;
     const { frame } = editing;
-    hold(event, (to, shift) => {
-      const seen = angleSeen(frame, angleTowards(mark, view.toPicture(to)));
+    hold(event, view.toPicture(at(event)), (to, shift) => {
+      const seen = angleSeen(frame, angleTowards(mark, to));
       const step = shift ? 15 : 90;
       const even = Math.round(seen / step) * step;
       // Level and upright are what most people want, so they hold on a little.
@@ -106,9 +118,7 @@
   function moveEnd(event: PointerEvent, end: 'from' | 'to') {
     const mark = chosen;
     if (!mark || !isLineMark(mark)) return;
-    hold(event, (to) =>
-      editing.changeMark({ ...mark, [end]: view.toPicture(to) }, `${end} ${mark.id}`),
-    );
+    hold(event, mark[end], (to) => editing.changeMark({ ...mark, [end]: to }, `${end} ${mark.id}`));
   }
 </script>
 
