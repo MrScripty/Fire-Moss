@@ -12,6 +12,7 @@ On a board you can:
 - draw freehand, and build diagrams from labelled shapes and arrows that stay connected
 - drop in pictures, audio (MP3 and others), video, 3D models (`.glb`, `.stl`, `.obj`) and any other file
 - drag files of one kind onto each other to collect them in a gallery
+- crop, adjust, draw on and combine pictures right on the board
 - put a newer version of a file in the place of the old one, and compare the two
 - let the board follow a file or folder on your computer, and add a version whenever a program saves
 - divide a large board into named areas, and send someone a link that opens it right there
@@ -88,6 +89,11 @@ key.
   equally loud unless you turn that off; pictures lie beside or over each other; videos and 3D models
   move together. Only you see what you compare. Earlier versions are downloaded when you look at them, and
   a saved copy of the board includes them all.
+- **Editing pictures:** double-click a picture, or select it and choose **Edit**. Crop, straighten and resize it,
+  change its light and colours, draw and write on it, or lay other pictures on top. Nobody sees it before you
+  save, as the next version or as a new picture beside it. To hide something, use the cover, not the pen, and
+  remember that the version before still shows it. Saving leaves out what a camera noted, such as the place.
+  [How this works, and where it ends](docs/decisions/0014-editing-pictures.md).
 - **Linked files and folders:** in Chrome and Edge, open **Files on this board** and link a file or folder on your
   computer. When a program saves, everyone gets the new version. Fire Moss only reads, and only while the board
   is open in your browser. After a reload, one click allows it again.
@@ -278,6 +284,7 @@ Opening the app with `?relay=http://localhost:3340/` uses only that relay and no
 | `crates/keeper` | Fire Moss Keeper: `board.rs` keeps one board, `keeper.rs` all of them, `server` and `ui` are its page, and `pumas` finds and talks to Pumas Library |
 | `crates/xtask` | Build and test tooling |
 | `web/src/lib` | Board document, sync, presence, voice, storage. No interface code |
+| `web/src/lib/editors` | What the editors for files do, one folder each. Loaded when one is opened |
 | `web/src/items` | How each kind of item looks and behaves |
 | `web/src/components` | The board, toolbars, dialogs and start page |
 | `web/public/pumas-bridge.py` | The helper between the website and Pumas Library |
@@ -291,8 +298,9 @@ Why it is built this way is recorded in `docs/decisions`:
 [comments](docs/decisions/0006-comments.md),
 [versions of files](docs/decisions/0007-versions-of-files.md),
 [board history](docs/decisions/0008-board-history.md),
-[finding your way on a large board](docs/decisions/0009-finding-your-way.md) and
-[lending AI models to the board](docs/decisions/0010-lending-models.md).
+[finding your way on a large board](docs/decisions/0009-finding-your-way.md),
+[lending AI models to the board](docs/decisions/0010-lending-models.md) and
+[editing pictures](docs/decisions/0014-editing-pictures.md).
 
 ### Publishing
 
