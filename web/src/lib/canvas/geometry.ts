@@ -120,8 +120,8 @@ export function boxStroke(points: PackedPoints, size: number): Rect & { points: 
   };
 }
 
-/** SVG outline of a freehand stroke, thickened by pressure and speed. */
-export function strokePath(points: PackedPoints, size: number): string {
+/** SVG outline of a freehand stroke, thickened by pressure and speed unless it is to be `even`. */
+export function strokePath(points: PackedPoints, size: number, even = false): string {
   const input: [number, number, number][] = [];
   let hasPressure = false;
   for (let i = 0; i + 2 < points.length; i += 3) {
@@ -131,7 +131,7 @@ export function strokePath(points: PackedPoints, size: number): string {
   }
   const outline = getStroke(input, {
     size,
-    thinning: 0.5,
+    thinning: even ? 0 : 0.5,
     smoothing: 0.5,
     streamline: 0.4,
     simulatePressure: !hasPressure,

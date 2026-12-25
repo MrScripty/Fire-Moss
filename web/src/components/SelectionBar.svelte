@@ -13,6 +13,7 @@
   import type { Patch } from '../lib/board/board';
   import { areaAroundSelection } from '../lib/canvas/area-gestures';
   import { getWorkspace } from '../lib/context';
+  import { editable } from '../lib/editors';
   import type { Format } from '../lib/markdown/format';
   import { canSave } from '../lib/save';
   import { MAX_COLUMNS, MAX_ROWS, refOf } from '../lib/sheet/grid';
@@ -284,6 +285,15 @@
     {/if}
     {#if only?.type === 'gallery'}
       <button class="wide" onclick={separate}><Icon name="separate" /> Separate all</button>
+    {/if}
+    {#if only && editable(only)}
+      <button
+        class="wide"
+        title="Edit this file (double-click)"
+        onclick={() => workspace.edit(only)}
+      >
+        <Icon name="edit" /> Edit
+      </button>
     {/if}
     {#if file}
       <button
