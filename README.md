@@ -5,6 +5,11 @@ to each other with [iroh](https://www.iroh.computer/) and WebRTC. There is no ap
 account, and no copy of your board anywhere but in the browsers of the people who opened it, and in a
 [keeper](#keeping-a-board-online) if one of them runs one.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.webp" />
+  <img src="docs/images/board-light.webp" alt="A board called Moss Rover with four people on it: pictures and a 3D model of a small robot, a diagram, a budget, a to-do list that Jun is typing in, sounds and a hand-drawn map" />
+</picture>
+
 On a board you can:
 
 - write notes together in Markdown, with several people typing in the same note at once
@@ -30,6 +35,29 @@ On a board you can:
 - see everyone's cursor and selection, and follow someone around
 - present a board area by area in full screen, with everyone who follows seeing the same
 - invite people who can edit, or who can only look, and remove someone again
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/comments.webp" alt="A comment on the wheels of a robot in a picture, with a reply being written" /><br />
+      <b>Talk about an exact spot</b> in a picture, a clip, a 3D model or a cell
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/sound-editor.webp" alt="Three tracks of sound with clips that are cut and faded" /><br />
+      <b>Cut, arrange and layer sounds</b>, together if you like
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/picture-editor.webp" alt="A picture with a warm look, and sliders for light and colour" /><br />
+      <b>Edit pictures</b> without leaving the board
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/christmas.webp" alt="The same board on Christmas, with snow and strings of lights on every card" /><br />
+      <b>Dress up</b> for holidays, or bring in the weather
+    </td>
+  </tr>
+</table>
 
 The app is served at <https://mrscripty.github.io/Fire-Moss/>.
 
