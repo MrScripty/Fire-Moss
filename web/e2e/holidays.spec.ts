@@ -94,3 +94,33 @@ test('a holiday chosen for the board reaches everyone, and never gets in the way
   await save(ben);
   expect((await edge(ben)).animationName).toBe('none');
 });
+
+for (const firefox of [false, true]) {
+  test(`a greeting is heard once on the day, in ${firefox ? 'Firefox' : 'Chromium'}`, async ({
+    person,
+  }) => {
+    const ana = await person('Ana', { holidays: true, firefox });
+    await ana.page.clock.setSystemTime(new Date('2026-12-25T09:00:00'));
+    await ana.page.addInitScript(() => {
+      const heard: string[] = [];
+      Object.assign(window, { heard });
+      const native = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = async function play(this: HTMLMediaElement) {
+        await native.call(this);
+        heard.push(
+          `${/([\w-]+)-[\w-]{8}\.mp3/.exec(this.src)?.[1]} ${Math.round(this.duration)} s`,
+        );
+      };
+    });
+    const heard = () => ana.page.evaluate(() => (window as unknown as { heard: string[] }).heard);
+    await ana.startBoard();
+    await ana.page.mouse.click(600, 400);
+    await expect.poll(heard).toEqual(['christmas-greeting 4 s']);
+    await ana.page.mouse.click(600, 400);
+    await ana.page.reload();
+    await expect(ana.board).toBeVisible();
+    await ana.page.mouse.click(600, 400);
+    await ana.page.waitForTimeout(500);
+    expect(await heard()).toEqual([]);
+  });
+}

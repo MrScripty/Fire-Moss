@@ -16,7 +16,7 @@
   </label>
   <label class="choice">
     <input type="checkbox" bind:checked={effects.sounds} />
-    Play short sounds
+    Play short sounds when I add or delete something, and a greeting on holidays
   </label>
 </fieldset>
 
@@ -42,6 +42,7 @@
   }
 
   input {
+    flex: none;
     width: 16px;
     height: 16px;
     margin: 0;
