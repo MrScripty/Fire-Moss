@@ -17,6 +17,9 @@
   /** How often others see the timeline move while it is dragged. */
   const SHARE_MS = 100;
 
+  /** The arrangement of this sound was changed, and what plays here was not. */
+  const unsaved = $derived(item.type === 'audio' && board.arrangementState(item.id) === 'changed');
+
   let media: HTMLMediaElement | undefined = $state();
   let duration = $state(0);
   let position = $state(0);
@@ -208,7 +211,10 @@
           {...events}
         ></video>
       {:else}
-        <span class="name">{item.name}</span>
+        <div class="title">
+          <span class="name">{item.name}</span>
+          {#if unsaved}<span class="unsaved">Edited, not saved yet</span>{/if}
+        </div>
         <audio
           bind:this={media}
           src={assets.url(item.asset, item.mime)}
@@ -265,13 +271,27 @@
     flex-direction: column;
   }
 
-  .name {
+  .title {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
     padding: 12px 14px 0;
+  }
+
+  .name {
+    flex: 1;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: 14.5px;
     font-weight: 550;
+  }
+
+  .unsaved {
+    flex: none;
+    font-size: 12px;
+    color: var(--text-soft);
   }
 
   video {

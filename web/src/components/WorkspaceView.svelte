@@ -7,6 +7,7 @@
   import Audience from './Audience.svelte';
   import CommentsPanel from './comments/CommentsPanel.svelte';
   import Invitation from './comments/Invitation.svelte';
+  import EditorHost from './EditorHost.svelte';
   import GeneratePanel from './GeneratePanel.svelte';
   import HistoryPanel from './history/HistoryPanel.svelte';
   import PastView from './history/PastView.svelte';
@@ -91,6 +92,9 @@
   <Invitation />
   {#if props.workspace.versionsOf}
     <VersionsDialog id={props.workspace.versionsOf} />
+  {/if}
+  {#if props.workspace.editorFor}
+    {#key props.workspace.editorFor}<EditorHost id={props.workspace.editorFor} />{/key}
   {/if}
   <SearchPanel bind:this={search} />
   <LinkedAsk />

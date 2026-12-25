@@ -8,6 +8,26 @@ export function png(width: number, height: number, noise = false): Buffer {
   for (let i = 0; i < rows.length; i += 1) {
     rows[i] = i % (width * 3 + 1) === 0 ? 0 : (random?.[i] ?? 90);
   }
+  return encoded(width, height, 3, rows);
+}
+
+/** A PNG with a colour for each pixel: red, green, blue and how solid it is. */
+export function painted(
+  width: number,
+  height: number,
+  colourAt: (x: number, y: number) => readonly [number, number, number, number],
+): Buffer {
+  const rows = Buffer.alloc((width * 4 + 1) * height);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      rows.set(colourAt(x, y), y * (width * 4 + 1) + 1 + x * 4);
+    }
+  }
+  return encoded(width, height, 4, rows);
+}
+
+/** `rows` has a zero before each row. */
+function encoded(width: number, height: number, parts: 3 | 4, rows: Buffer): Buffer {
   const chunk = (type: string, data: Buffer) => {
     const body = Buffer.concat([Buffer.from(type), data]);
     const out = Buffer.alloc(body.length + 8);
@@ -19,7 +39,7 @@ export function png(width: number, height: number, noise = false): Buffer {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
-  header.set([8, 2, 0, 0, 0], 8);
+  header.set([8, parts === 4 ? 6 : 2, 0, 0, 0], 8);
   return Buffer.concat([
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
     chunk('IHDR', header),
@@ -86,11 +106,11 @@ f 1 2 6 5
 `;
 
 /** A stereo recording of one tone, `level` being its height from 0 to 1. */
-export function wav(level: number, seconds = 3): Buffer {
+export function wav(level: number, seconds = 3, pitch = 1000): Buffer {
   const rate = 48_000;
   const samples = Buffer.alloc(rate * seconds * 4);
   for (let i = 0; i < rate * seconds; i += 1) {
-    const value = Math.round(level * 32_767 * Math.sin((2 * Math.PI * 1000 * i) / rate));
+    const value = Math.round(level * 32_767 * Math.sin((2 * Math.PI * pitch * i) / rate));
     samples.writeInt16LE(value, i * 4);
     samples.writeInt16LE(value, i * 4 + 2);
   }

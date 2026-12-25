@@ -13,6 +13,7 @@ import { Contacts, type Contact } from './board/contacts';
 import {
   isFileLike,
   PLAIN_INK,
+  type FileLike,
   type Item,
   type Route,
   type ShapeKind,
@@ -40,6 +41,7 @@ import { Announcer } from './effects/announcer';
 import type { Change } from './effects/comings';
 import { effects } from './effects/effects.svelte';
 import { OCCASIONS, type Occasion } from './effects/occasion';
+import { editable } from './editors';
 import type { MomentDb } from './history/db';
 import { History } from './history/history.svelte';
 import { contactName } from './keeper/presence';
@@ -116,6 +118,8 @@ export class Workspace {
   versionsOf = $state<string | null>(null);
   /** The version to start with, or null for the one on the board. */
   versionAsked: string | null = null;
+  /** The file that is open in an editor, by oneself. */
+  editorFor = $state<string | null>(null);
   /** Formats the note being written. */
   formatter = $state.raw<((format: Format) => void) | null>(null);
   /** The note that generated text is being written into. */
@@ -307,9 +311,9 @@ export class Workspace {
     return workspace;
   }
 
-  /** The board makes no sound while someone looks at how it was, or compares versions. */
+  /** The board makes no sound while someone looks at how it was, compares versions or edits. */
   get quiet(): boolean {
-    return this.history.past !== null || this.versionsOf !== null;
+    return this.history.past !== null || this.versionsOf !== null || this.editorFor !== null;
   }
 
   #watchBoard(): void {
@@ -573,15 +577,45 @@ export class Workspace {
     this.versionsOf = id;
   }
 
-  /** Rejects when the file is damaged, or not of the same kind. */
-  async addVersion(id: string, file: File): Promise<void> {
+  /** Opens the editor for a file, if there is one for its kind. Returns whether it did. */
+  edit(item: Item): boolean {
+    const file = this.canEdit ? editable(item) : null;
+    if (file) this.editorFor = file.id;
+    return file !== null;
+  }
+
+  /**
+   * Rejects when the file is damaged, or not of the same kind. `place` is where
+   * a file of another shape goes; undo takes it back together with the version.
+   */
+  async addVersion(id: string, file: File, place?: Rect): Promise<void> {
     const item = this.board.get(id);
     if (!item || !isFileLike(item)) throw new Error('That file is no longer on the board');
     const version = await versionFromFile(file, item, (data) => this.assets.add(data));
     if (!this.board.get(id)) throw new Error(`${item.name} was deleted meanwhile`);
-    if (!this.board.addVersion(id, version)) {
+    if (!this.board.addVersion(id, version, null, place)) {
       this.notify(`${file.name} is the same as the version on the board`);
     }
+  }
+
+  /**
+   * Adds a file that was made from another one, in the same gallery or beside
+   * it. Rejects when that is not possible. `size` is that on the board.
+   */
+  async addBeside(from: FileLike, file: File, size: { w: number; h: number }): Promise<void> {
+    if (!this.canEdit) throw new Error(LOOKING_ONLY);
+    const item = await itemFromFile(file, 0, 0, (data) => this.assets.add(data));
+    // It may have been moved or deleted meanwhile.
+    const now = this.board.get(from.id) ?? from;
+    const gallery = ('gallery' in now && this.items.get(now.gallery ?? '')) || null;
+    const place = { x: now.x, y: now.y, w: Math.max(now.w, size.w), h: Math.max(now.h, size.h) };
+    const x = now.x + roomBeside(place, [...this.items.values()].filter(isFileLike));
+    this.board.checkpoint();
+    const id = this.board.add({ ...item, ...size, x, y: now.y });
+    const shown = gallery && this.board.collect(gallery.id, [id]);
+    this.board.checkpoint();
+    this.select([shown ?? id]);
+    if (!shown) this.reveal({ x, y: now.y, ...size });
   }
 
   /** For places without room to show what went wrong. */

@@ -1,8 +1,17 @@
 /** The shared document behind a board, and every way the app changes it. */
 import * as Y from 'yjs';
-import { rowLayout, type Point } from '../canvas/geometry';
+import { rowLayout, type Point, type Rect } from '../canvas/geometry';
 import { gridFrom, tableFromText, tableOf, toMarkdownTable, type Cells } from '../sheet/grid';
 import { finite, oneOf } from '../decode';
+import {
+  copyArrangement,
+  saveState,
+  soundsIn,
+  storeArrangement,
+  type Arrangement,
+  type SaveState,
+  type Sound,
+} from '../editors/audio/arrangement';
 import {
   currentOnly,
   decodeVersions,
@@ -147,6 +156,24 @@ export class Board {
     return content instanceof Y.Text ? content : null;
   }
 
+  /** What is stored for an item, for editors that keep something of their own with it. */
+  entryOf(id: string): Y.Map<unknown> | null {
+    const entry = this.#items.get(id);
+    return entry instanceof Y.Map ? entry : null;
+  }
+
+  /** What an arranged sound is made of: names by hash. */
+  soundsOf(id: string): Map<string, string> {
+    const entry = this.entryOf(id);
+    return entry ? soundsIn(entry) : new Map();
+  }
+
+  /** Whether an arranged sound was changed since it was last saved. Null when it is not arranged. */
+  arrangementState(id: string): SaveState | null {
+    const entry = this.entryOf(id);
+    return entry && saveState(entry);
+  }
+
   /** Shapes from before labels existed have no text until someone writes one. */
   ensureText(id: string): void {
     const entry = this.#items.get(id);
@@ -199,6 +226,23 @@ export class Board {
 
   add(item: NewItem, id: string = crypto.randomUUID()): string {
     this.#edit(() => this.#insert(id, { ...item, z: this.#topZ() + 1 }));
+    return id;
+  }
+
+  /** Adds a sound with what it is made of. `result` is the file that was made from it, if any. */
+  addArranged(
+    item: NewItem | Omit<FileLike, 'id' | 'z'>,
+    arrangement: Arrangement,
+    base: Sound,
+    result: string | null = null,
+  ): string {
+    const id = crypto.randomUUID();
+    this.checkpoint();
+    this.#edit(() => {
+      this.#insert(id, { ...item, z: this.#topZ() + 1 });
+      storeArrangement(this.entryOf(id)!, arrangement, base, result);
+    });
+    this.checkpoint();
     return id;
   }
 
@@ -305,6 +349,7 @@ export class Board {
           this.#insert(copies.get(id)!, { ...gallery, current });
           for (const { id: member, ...rest } of members) {
             this.#insert(inside.get(member)!, { ...rest, gallery: copies.get(id)! });
+            this.#copyArrangement(member, inside.get(member)!);
           }
         } else if (moved.type === 'shape') {
           // Copied lines connect copied items. Other ends stay loose.
@@ -314,6 +359,7 @@ export class Board {
           this.#insert(copies.get(id)!, { ...shape, from, to });
         } else {
           this.#insert(copies.get(id)!, moved);
+          this.#copyArrangement(id, copies.get(id)!);
         }
       }
     });
@@ -460,16 +506,25 @@ export class Board {
 
   /**
    * Puts a file in the place of an item's current one, which is kept as an
-   * earlier version. Returns whether there was anything to change.
+   * earlier version. `place` is for a file of another shape, and changes in the
+   * same step. Returns whether there was anything to change.
    */
-  addVersion(id: string, file: FileFields, again: string | null = null): boolean {
+  addVersion(
+    id: string,
+    file: FileFields,
+    again: string | null = null,
+    place: Partial<Rect> = {},
+  ): boolean {
     const item = this.get(id);
     const entry = this.#items.get(id);
     if (!item || !isFileLike(item) || !entry || isSameFile(item, file)) return false;
     // Not undone together with the new version: by then, someone else's may follow it.
     this.#transient(() => keepCurrent(entry, item));
     this.checkpoint();
-    this.#edit(() => putVersion(entry, item, file, this.author, again));
+    this.#edit(() => {
+      putVersion(entry, item, file, this.author, again);
+      this.#patch(id, place);
+    });
     this.checkpoint();
     return true;
   }
@@ -575,6 +630,10 @@ export class Board {
 
   #transient(change: () => void): void {
     this.doc.transact(change, TRANSIENT);
+  }
+
+  #copyArrangement(from: string, to: string): void {
+    copyArrangement(this.entryOf(from)!, this.entryOf(to)!);
   }
 
   #insert(id: string, fields: Record<string, unknown>): void {

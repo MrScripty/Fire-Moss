@@ -97,9 +97,13 @@ export class BoardView {
     return [...this.#stored.values()].filter(isFileLike);
   }
 
-  /** What every file and every earlier version is called, by hash. */
+  /** What every file, every earlier version and every sound in an arrangement is called, by hash. */
   assets(): Map<string, string> {
-    const versions = this.files().flatMap((file) => file.versions);
-    return new Map(versions.map(({ asset, name }) => [asset, name]));
+    return new Map(
+      this.files().flatMap((file) => [
+        ...this.#board.soundsOf(file.id),
+        ...file.versions.map(({ asset, name }): [string, string] => [asset, name]),
+      ]),
+    );
   }
 }
