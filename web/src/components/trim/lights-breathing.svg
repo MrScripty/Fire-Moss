@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -2 96 30" preserveAspectRatio="none">
+  <defs>
+    <radialGradient id="g1"><stop offset="0" stop-color="#e2523f" stop-opacity=".75"/><stop offset=".4" stop-color="#e2523f" stop-opacity=".3"/><stop offset="1" stop-color="#e2523f" stop-opacity="0"/></radialGradient>
+    <radialGradient id="g3"><stop offset="0" stop-color="#5fb07d" stop-opacity=".75"/><stop offset=".4" stop-color="#5fb07d" stop-opacity=".3"/><stop offset="1" stop-color="#5fb07d" stop-opacity="0"/></radialGradient>
+  </defs>
+  <circle cx="36" cy="14.9" r="11" fill="url(#g1)"/>
+  <path fill="#5d7468" d="M34.7 9.9h2.600v2.400h-2.600z"/>
+  <ellipse cx="36" cy="14.9" rx="2.500" ry="3.400" fill="#e2523f"/>
+  <circle cx="35.3" cy="13.9" r=".9" fill="#fff" fill-opacity=".8"/>
+  <circle cx="84" cy="9.4" r="11" fill="url(#g3)"/>
+  <path fill="#5d7468" d="M82.7 4.4h2.600v2.400h-2.600z"/>
+  <ellipse cx="84" cy="9.4" rx="2.500" ry="3.400" fill="#5fb07d"/>
+  <circle cx="83.3" cy="8.4" r=".9" fill="#fff" fill-opacity=".8"/>
+</svg>

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 60">
+  <path stroke="#988ea6" stroke-width=".8" d="M12 0v44"/>
+  <g fill="none" stroke="#5b4a66" stroke-width="1.100" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M11 47L6 43.500 3.500 47M10.500 48.500L5 47.500 2.500 52M10.500 50L6 52 5 56M11 51.500L8 55 8.500 58.500"/>
+    <path d="M13 47l5-3.500 2.500 3.500M13.500 48.500l5.500-1 2.500 4.500M13.500 50l4.500 2 1 4M13 51.500l3 3.500-.5 3.500"/>
+  </g>
+  <ellipse cx="12" cy="50.500" rx="3.600" ry="4.200" fill="#5b4a66"/>
+  <circle cx="12" cy="45.800" r="2.300" fill="#5b4a66"/>
+  <path fill="#e98a3a" d="M10.800 49h2.400l-1.200 1.700 1.200 1.700h-2.400l1.200-1.700z"/>
+</svg>

@@ -21,7 +21,8 @@ On a board you can:
 - look at the board as it was earlier, and bring back all of it or only some items
 - play audio and video in step, and turn a 3D model for everyone
 - share your screen, and talk in the built-in voice chat
-- work in a light or a dark theme, on a plain, patterned or slowly moving background
+- work in a light or a dark theme, on a plain, patterned or slowly moving background, or in rain, snow or fog
+- see the board dress up by itself on Christmas, Lunar New Year and Halloween
 - generate text, pictures and speech with [Pumas Library](#generating-with-pumas-library) on your own computer,
   or on that of someone who lends it to the board
 - see everyone's cursor and selection, and follow someone around
@@ -68,6 +69,11 @@ still on your own screen; it starts still if your system asks for less motion. W
 settles in a puff of spores and what is deleted burns away, with snow, red paper or bats on holidays. Undo
 works while it burns, and under **Effects on my screen** you can turn this off for yourself. Hover over a
 tool to see its key.
+
+- **Holidays:** on Christmas, Lunar New Year and Halloween, and on the eve of the first two, your own screen
+  gets a scene, trim around the cards and a short greeting. The board itself does not change, and afterwards
+  you see its background again. **Board settings → Effects on my screen** turns this off, and the sounds too.
+  A holiday can also be chosen as the background for everyone, on any day.
 
 - **Diagrams:** drag from a green dot beside a shape to pull out an arrow. Let go on another item to
   connect them, or on an empty spot to add the next shape. Double-click a shape or arrow to label it.
@@ -267,6 +273,7 @@ Open the printed address in two different browsers, or one normal and one privat
 | `npm --prefix web run test:bridge` | Tests of the Pumas helper |
 | `npm --prefix web run build && npm --prefix web run test:e2e` | Several real browsers sharing boards through a local relay. Run `npx playwright install chromium firefox` in `web/` first |
 | `FIRE_MOSS_TEST_LANE=1 npm --prefix web run test:e2e` | The same on other ports, to test two copies of the repository at once |
+| `npm --prefix web run sounds` | Makes the short sounds again after a change to `web/scripts/sounds.ts`. Needs `ffmpeg` |
 | `cargo run -p fire-moss-xtask -- hooks` | Optional: has git check formatting on commit, and types and tests on push |
 
 Opening the app with `?relay=http://localhost:3340/` uses only that relay and no public service.
@@ -294,7 +301,8 @@ Why it is built this way is recorded in `docs/decisions`:
 [versions of files](docs/decisions/0007-versions-of-files.md),
 [board history](docs/decisions/0008-board-history.md),
 [finding your way on a large board](docs/decisions/0009-finding-your-way.md),
-[lending AI models to the board](docs/decisions/0010-lending-models.md) and
+[lending AI models to the board](docs/decisions/0010-lending-models.md),
+[holidays, weather and sounds](docs/decisions/0011-holidays-weather-and-sounds.md) and
 [items that come and go](docs/decisions/0012-items-that-come-and-go.md).
 
 ### Publishing

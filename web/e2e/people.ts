@@ -91,6 +91,8 @@ async function open(
   if (!firefox) await context.grantPermissions(['microphone']);
   if (!holidays) {
     await context.addInitScript(() => {
+      // An empty page, where tests send people who go away, has no storage.
+      if (location.origin === 'null') return;
       const key = 'fire-moss:effects';
       if (!localStorage.getItem(key)) localStorage.setItem(key, '{"holidays":false}');
     });

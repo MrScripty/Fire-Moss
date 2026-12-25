@@ -35,10 +35,11 @@ import {
 } from './canvas/geometry';
 import { Comments } from './comments/comments.svelte';
 import { moveRead } from './comments/memory';
+import { oneOf } from './decode';
 import { Announcer } from './effects/announcer';
 import type { Change } from './effects/comings';
 import { effects } from './effects/effects.svelte';
-import type { Occasion } from './effects/occasion';
+import { OCCASIONS, type Occasion } from './effects/occasion';
 import type { MomentDb } from './history/db';
 import { History } from './history/history.svelte';
 import { contactName } from './keeper/presence';
@@ -203,7 +204,12 @@ export class Workspace {
 
   /** What the board is dressed up for, on this person's screen. */
   get occasion(): Occasion | null {
-    return effects.today;
+    return effects.today ?? oneOf(this.backdrop, OCCASIONS);
+  }
+
+  /** What this person sees behind the items: on a holiday, not what the board has. */
+  get scenery(): Backdrop {
+    return effects.today ?? this.backdrop;
   }
 
   /** The one switch for everything in the interface that changes the board. */
