@@ -33,8 +33,10 @@
     });
     motion = current;
     announcer.show = (comings, by) => current.show(comings, by === 'me');
+    announcer.forget = (items) => current.forget(items);
     return () => {
       announcer.show = null;
+      announcer.forget = null;
       current.clear();
     };
   });

@@ -114,6 +114,28 @@ test('nothing gets in the way of what people do meanwhile', async ({ person }) =
   expect(hit).toEqual({ lingers: 1, under: 'Note: under', focus: 'BODY' });
 });
 
+test('what comes back while someone connects leaves nothing of its end', async ({ person }) => {
+  const [ana, ben] = await together(person);
+  await writeNote(ana, 500, 300, 'moss');
+  await expect(ben.board.getByText('moss')).toBeVisible();
+  await settle(ben.page);
+  await ben.page.evaluate(() => {
+    // It burns until someone looks, and whoever comes has only just come.
+    const now = performance.now();
+    performance.now = () => now;
+    window.requestAnimationFrame = () => 0;
+  });
+  await ana.page.mouse.click(500, 300);
+  await ana.page.keyboard.press('Delete');
+  await expect(pictures(ben)).toHaveCount(1);
+  const cleo = await person('Cleo');
+  await cleo.join(await ana.inviteLink());
+  await expect(ben.page.getByRole('list', { name: 'People here' })).toContainText('C');
+  await ana.page.keyboard.press('Control+z');
+  await expect(items(ben)).toHaveCount(1);
+  await expect(ben.board.getByText('moss')).toHaveCount(1);
+});
+
 test('what was drawn there, came with the board or scrolls by is simply there', async ({
   person,
 }) => {

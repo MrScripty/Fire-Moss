@@ -90,6 +90,15 @@ export class ItemMotion {
     if (this.#waiting.length === 1) void tick().then(() => this.#begin());
   }
 
+  /** These are back, so nothing may be left of their end. */
+  forget(items: Item[]): void {
+    if (items.length === 0) return;
+    const ids = new Set(items.map(({ id }) => id));
+    this.#pictures.removeAll(ids);
+    for (const fire of this.#fires) if (ids.has(fire.item.id)) this.#fires.delete(fire);
+    for (const one of this.#crumbling) if (ids.has(one.id)) this.#crumbling.delete(one);
+  }
+
   /** Ends everything that moves, and leaves the board as it is. */
   clear(): void {
     this.#waiting = [];
@@ -125,7 +134,6 @@ export class ItemMotion {
 
   #add(items: Item[]): void {
     const { occasion } = this.#setting;
-    this.#forget(items);
     const look = lookOf(occasion);
     const each = this.#share(items.length);
     const elements = this.#elementsOf(items);
@@ -199,7 +207,6 @@ export class ItemMotion {
   /** Files come out of the gallery that they were in. */
   #comeOut(passages: Passage[]): void {
     const items = passages.map(({ item }) => item);
-    this.#forget(items);
     const elements = this.#elementsOf(items);
     const moves = passages.flatMap(({ item, gallery }) => {
       const x = gallery.x + (gallery.w - item.w) / 2 - item.x;
@@ -280,14 +287,6 @@ export class ItemMotion {
 
   #fade(id: string, element: HTMLElement): void {
     play(element, FADING_OUT, FADE_MS).onfinish = () => this.#pictures.remove(id, element);
-  }
-
-  /** These are back, so nothing may be left of their end. */
-  #forget(items: Item[]): void {
-    const ids = new Set(items.map(({ id }) => id));
-    this.#pictures.removeAll(ids);
-    for (const fire of this.#fires) if (ids.has(fire.item.id)) this.#fires.delete(fire);
-    for (const one of this.#crumbling) if (ids.has(one.id)) this.#crumbling.delete(one);
   }
 
   // In the air

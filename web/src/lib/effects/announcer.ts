@@ -17,6 +17,8 @@ export type Around = Pick<Workspace, 'board' | 'occasion' | 'quiet' | 'session'>
 export class Announcer {
   /** Shows them on the board. Called before the page changes. */
   show: ((comings: Comings, by: ChangedBy) => void) | null = null;
+  /** Clears what is left of the end of items that are here again, however they came back. */
+  forget: ((items: Item[]) => void) | null = null;
   /** What the gesture that is about to end drew, which is on screen already. */
   draft: Draft | null = null;
   #workspace: Around;
@@ -33,7 +35,8 @@ export class Announcer {
     });
   }
 
-  tell(changes: Iterable<Change>, by: ChangedBy): void {
+  tell(changes: readonly Change[], by: ChangedBy): void {
+    this.forget?.(changes.flatMap(({ before, after }) => (after && !before ? [after] : [])));
     if (this.#workspace.quiet) return;
     const comings = comingsOf(changes);
     if (by === 'me') this.#listen(comings);

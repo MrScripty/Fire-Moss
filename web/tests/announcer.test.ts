@@ -94,6 +94,21 @@ describe('announcing changes', () => {
     expect(shown).toHaveLength(1);
   });
 
+  it('clears what is left of items that come back, also when their return is not shown', () => {
+    const { announcer, around, board, connect, shown } = open();
+    const forgotten: string[][] = [];
+    announcer.forget = (items) => forgotten.push(items.map(({ id }) => id));
+    const item = board.get(board.add(note))!;
+    forgotten.length = shown.length = 0;
+    connect();
+    announcer.tell([change(item)], 'others');
+    around.quiet = true;
+    announcer.tell([change(item)], 'me');
+    announcer.tell([{ before: item, after: null }], 'me');
+    expect(forgotten).toEqual([[item.id], [item.id], []]);
+    expect(shown).toEqual([]);
+  });
+
   it('leaves out what was drawn there, and shared screens that end', () => {
     const { announcer, board, shown } = open();
     announcer.draft = { kind: 'stroke', points: [], color: '#000000', size: 4 };

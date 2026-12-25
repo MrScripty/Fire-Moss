@@ -94,7 +94,8 @@ test('comments stay when what they are about moves, goes away and comes back', a
   await ana.page.keyboard.press('Control+Alt+m');
   await say(ana, 'In the middle');
   const [x, y] = await tip(ana);
-  await item.click({ position: { x: 20, y: 20 } });
+  // Not in the same place as before, as two quick clicks there open the picture.
+  await item.click({ position: { x: 60, y: 60 } });
   const box = (await item.boundingBox())!;
   await ana.drag([box.x + 30, box.y + 30], [box.x + 130, box.y + 80]);
   await expect
