@@ -35,6 +35,7 @@ import {
 } from './canvas/geometry';
 import { Comments } from './comments/comments.svelte';
 import { moveRead } from './comments/memory';
+import { editable } from './editors';
 import type { MomentDb } from './history/db';
 import { History } from './history/history.svelte';
 import { contactName } from './keeper/presence';
@@ -111,6 +112,8 @@ export class Workspace {
   versionsOf = $state<string | null>(null);
   /** The version to start with, or null for the one on the board. */
   versionAsked: string | null = null;
+  /** The file that is open in an editor, by oneself. */
+  editorFor = $state<string | null>(null);
   /** Formats the note being written. */
   formatter = $state.raw<((format: Format) => void) | null>(null);
   /** The note that generated text is being written into. */
@@ -289,9 +292,9 @@ export class Workspace {
     return workspace;
   }
 
-  /** The board makes no sound while someone looks at how it was, or compares versions. */
+  /** The board makes no sound while someone looks at how it was, compares versions or edits. */
   get quiet(): boolean {
-    return this.history.past !== null || this.versionsOf !== null;
+    return this.history.past !== null || this.versionsOf !== null || this.editorFor !== null;
   }
 
   #watchBoard(): void {
@@ -547,6 +550,13 @@ export class Workspace {
   lookAtVersion(id: string, version: string): void {
     this.versionAsked = version;
     this.versionsOf = id;
+  }
+
+  /** Opens the editor for a file, if there is one for its kind. Returns whether it did. */
+  edit(item: Item): boolean {
+    const file = this.canEdit ? editable(item) : null;
+    if (file) this.editorFor = file.id;
+    return file !== null;
   }
 
   /** Rejects when the file is damaged, or not of the same kind. */

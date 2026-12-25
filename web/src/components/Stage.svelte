@@ -273,6 +273,7 @@
   function open(id: string) {
     const item = items.get(id);
     if (!item || !workspace.canEdit) return;
+    if (workspace.edit(item)) return;
     const { type } = item;
     const models = type === 'gallery' && item.kind === 'model';
     if (type === 'note' || type === 'model' || type === 'shape' || type === 'area' || models) {
