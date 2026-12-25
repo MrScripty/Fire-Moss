@@ -19,6 +19,7 @@ the change, `effects/pictures.ts` remembers the element and its place among the 
 out and stops what runs in it, and then the same element goes back in without anything that makes it an
 item: it cannot be found, clicked, focused, heard or read out. It is eaten away with a clip path, and the
 glow and the embers are drawn on one canvas above the board (`effects/flames.ts`, `effects/particles.ts`).
+Holiday trim hangs on the element, so it burns with the edge that it is on.
 
 **What arrives moves inside its item.** The element that carries the place and size of an item stays still,
 so everything that measures it is right from the first moment. Lines, drawings and areas only fade in, as

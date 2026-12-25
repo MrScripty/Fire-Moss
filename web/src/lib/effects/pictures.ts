@@ -11,9 +11,12 @@ export interface Remnant {
   next: Element | null;
   /** Text editors empty themselves when they close, so this is what they showed. */
   written: (readonly [place: Element, copy: Node])[];
+  /** How long its trim has been moving, in milliseconds. */
+  trimSince: number;
 }
 
-const SAID = ['data-item', 'data-type', 'role', 'aria-label', 'tabindex'];
+/** The type of the item stays, as its trim depends on that. */
+const SAID = ['data-item', 'role', 'aria-label', 'tabindex'];
 
 export class Pictures {
   #stage: HTMLElement;
@@ -38,7 +41,10 @@ export class Pictures {
       const written = [...element.querySelectorAll('.cm-editor')].map(
         (editor) => [editor.parentElement!, editor.cloneNode(true)] as const,
       );
-      found.set(id, [...(found.get(id) ?? []), { element, next, written }]);
+      found.set(id, [
+        ...(found.get(id) ?? []),
+        { element, next, written, trimSince: trimSince(element) },
+      ]);
     }
     return found;
   }
@@ -48,7 +54,7 @@ export class Pictures {
     const kept = remnants
       // It came back before the page changed, or the board is closing.
       .filter(({ element, next }) => !element.isConnected && next?.isConnected)
-      .map(({ element, next, written }) => {
+      .map(({ element, next, written, trimSince }) => {
         for (const [place, copy] of written) place.append(copy);
         for (const media of element.querySelectorAll<HTMLMediaElement>('audio, video')) {
           media.pause();
@@ -56,6 +62,8 @@ export class Pictures {
         for (const name of SAID) element.removeAttribute(name);
         element.setAttribute('aria-hidden', 'true');
         element.inert = true;
+        // Movements start over in an element that is put back.
+        if (trimSince > 0) element.style.setProperty('--trim-since', `${-trimSince}ms`);
         next!.before(element);
         return element;
       });
@@ -76,4 +84,12 @@ export class Pictures {
       this.#shown.delete(id);
     }
   }
+}
+
+function trimSince(element: HTMLElement): number {
+  if (!element.closest('[data-trim][data-lively]')) return 0;
+  const moving = element
+    .getAnimations({ subtree: true })
+    .find(({ effect }) => effect instanceof KeyframeEffect && effect.pseudoElement === '::after');
+  return Number(moving?.currentTime ?? 0);
 }

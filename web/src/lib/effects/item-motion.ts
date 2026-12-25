@@ -151,13 +151,28 @@ export class ItemMotion {
     const { camera, active } = this.#setting;
     const drop = 16 / camera.zoom;
     const moves = items.flatMap((item) =>
-      (elements.get(item.id) ?? []).flatMap((element): [Element, Keyframe[]][] => {
+      (elements.get(item.id) ?? []).flatMap((element): Move[] => {
         // The title of an area.
         if (!element.classList.contains('item')) return [[element, FADING_IN]];
         const parts = [...element.children];
         if (staysPut(item)) return parts.map((part) => [part, FADING_IN]);
         const size = item.id === active ? 1 : 0.94;
-        return parts.map((part) => {
+        // The trim hangs on the edges, which are closer to the middle at first.
+        const closer = (item.h * (1 - size)) / 2;
+        const trim = trimIn(element, (pseudo) => {
+          const [shift, scale] = pseudo === '::after' ? [closer, 1] : [0, size];
+          return [
+            { opacity: 0, translate: `0 ${-drop - shift}px`, scale },
+            {
+              translate: `0 ${drop * 0.12 + shift * 0.2}px`,
+              scale: 1 + (1 - scale) * 0.2,
+              offset: 0.6,
+              easing: 'ease-in-out',
+            },
+            { translate: '0 0', scale: 1 },
+          ];
+        });
+        const card = parts.map((part): Move => {
           const transformOrigin = middleIn(part, item);
           return [
             part,
@@ -174,10 +189,11 @@ export class ItemMotion {
             ],
           ];
         });
+        return [...card, ...trim];
       }),
     );
     // Only now, because measuring after each would make the browser start over.
-    for (const [part, frames] of moves) play(part, frames, ARRIVE_MS);
+    for (const [part, frames, options] of moves) play(part, frames, ARRIVE_MS, options);
   }
 
   /** Files come out of the gallery that they were in. */
@@ -188,9 +204,11 @@ export class ItemMotion {
     const moves = passages.flatMap(({ item, gallery }) => {
       const x = gallery.x + (gallery.w - item.w) / 2 - item.x;
       const y = gallery.y + (gallery.h - item.h) / 2 - item.y;
-      return (elements.get(item.id) ?? [])
+      const shown = elements.get(item.id) ?? [];
+      const trim = shown.flatMap((element) => trimIn(element, () => TRIM_LATER));
+      const file = shown
         .flatMap((element) => [...element.children])
-        .map((part): [Element, Keyframe[]] => {
+        .map((part): Move => {
           const transformOrigin = middleIn(part, item);
           return [
             part,
@@ -201,8 +219,9 @@ export class ItemMotion {
             ],
           ];
         });
+      return [...file, ...trim];
     });
-    for (const [part, frames] of moves) play(part, frames, PASS_MS);
+    for (const [part, frames, options] of moves) play(part, frames, PASS_MS, options);
   }
 
   // Going
@@ -327,7 +346,7 @@ export class ItemMotion {
 
     const look = lookOf(this.#setting.occasion);
     // Nobody can look at all of them closely.
-    const detail = this.#detail * Math.min(1, 4 / this.#fires.size);
+    const detail = this.#detail * Math.min(1, 6 / this.#fires.size);
     const easel = { context, view: camera, isDark, detail };
     for (const fire of this.#fires) {
       const moment = Math.max(0, now - fire.start) / BURN_MS;
@@ -374,7 +393,21 @@ export class ItemMotion {
 
 const ANIMATION = 'item-motion';
 const FADING_IN: Keyframe[] = [{ opacity: 0 }, { opacity: 1 }];
+/** Without an end, which is whatever the trim does by itself. */
+const TRIM_LATER: Keyframe[] = [{ opacity: 0 }, { opacity: 0, offset: 0.6 }];
 const FADING_OUT: Keyframe[] = [{ opacity: 1 }, { opacity: 0 }];
+
+type Move = [part: Element, frames: Keyframe[], options?: KeyframeAnimationOptions];
+
+/** Holiday trim is drawn before and after what is in a card (components/trim/trim.css). */
+function trimIn(element: Element, frames: (pseudo: string) => Keyframe[]): Move[] {
+  if (!element.closest('[data-trim]')) return [];
+  return ['::before', '::after'].map((pseudoElement) => [
+    element,
+    frames(pseudoElement),
+    { pseudoElement },
+  ]);
+}
 
 function play(
   element: Element,

@@ -12,6 +12,10 @@ const OUTSIDE = 'M-1e5-1e5H1e5V1e5H-1e5Z';
 const HEAT_STEPS = 6;
 /** How far a card is singed, in pixels. */
 const SINGED = 36;
+/** Room for the shadow and the trim of a card, which go where the edge below them has burned. */
+const AROUND = 44;
+/** The share of a place that has burned when nothing around it is left. */
+const BARE = 0.06;
 
 export interface Easel {
   context: CanvasRenderingContext2D;
@@ -33,7 +37,11 @@ export function burnCard(item: Item, element: HTMLElement, look: Look, zoom: num
   const isBare = item.type === 'note' && item.tone === 'clear';
   return (moment, easel) => {
     const { points, burned } = remaining(moment);
-    element.style.clipPath = `polygon(${points.map(({ x, y }) => `${x}px ${y}px`).join()})`;
+    const left = points.map((point, index) => {
+      const away = item.type === 'shape' ? 0 : AROUND * Math.max(0, 1 - burned[index]! / BARE);
+      return away > 0 ? outside(points, index, away) : point;
+    });
+    element.style.clipPath = `polygon(${left.map(({ x, y }) => `${x}px ${y}px`).join()})`;
     // The last bit is all edge, and would flash.
     const strength = Math.min(1, (1 - moment) * 5);
     if (!isBare) drawEdge(easel, onScreen(points, item, easel.view), burned, look, strength);
@@ -65,6 +73,18 @@ export function burnLine(
   };
 }
 
+/** A point moved away from a line that runs clockwise. */
+function outside(points: readonly Point[], index: number, away: number): Point {
+  const before = points.at(index - 1)!;
+  const after = points[(index + 1) % points.length]!;
+  const length = Math.hypot(after.x - before.x, after.y - before.y) || 1;
+  const { x, y } = points[index]!;
+  return {
+    x: x + ((after.y - before.y) / length) * away,
+    y: y - ((after.x - before.x) / length) * away,
+  };
+}
+
 const onScreen = (points: readonly Point[], item: Point, { x, y, zoom }: View): Point[] =>
   points.map((point) => ({ x: (item.x + point.x - x) * zoom, y: (item.y + point.y - y) * zoom }));
 
@@ -85,7 +105,7 @@ function drawEdge(
   context.lineJoin = 'round';
   context.lineCap = 'round';
   // Many faint lines over each other are darkest at the edge, without steps.
-  const lines = Math.round(detail * 9);
+  const lines = Math.round(detail * 12);
   if (lines > 0) {
     context.save();
     context.clip(new Path2D(closed(points)));

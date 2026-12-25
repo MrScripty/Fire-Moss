@@ -213,3 +213,50 @@ test('people can turn the animations off, which counts at once', async ({ person
   await expect(items(ana)).toHaveCount(1);
   expect(await seen()).toEqual({ moved: 0, left: 0 });
 });
+
+test('people hear what they do themselves, and not what others do', async ({ person }) => {
+  const [ana, ben] = await together(person);
+  await settle(ben.page);
+  const heard = { ana: [] as string[], ben: [] as string[] };
+  const listen = ({ page }: Person, sounds: string[]) =>
+    page.on('request', (request) => {
+      const name = /\/(\w+)-[^/]*\.mp3$/.exec(request.url())?.[1];
+      if (name && !sounds.includes(name)) sounds.push(name);
+    });
+  listen(ana, heard.ana);
+  listen(ben, heard.ben);
+  await writeNote(ana, 500, 300, 'loud');
+  await expect.poll(() => heard.ana).toEqual(['add']);
+  // Sounds that follow each other closely are one.
+  await ana.page.waitForTimeout(700);
+  await ana.page.mouse.click(500, 300);
+  await ana.page.keyboard.press('Delete');
+  await expect.poll(() => heard.ana).toEqual(['add', 'remove']);
+  await expect(items(ben)).toHaveCount(0);
+  expect(heard.ben).toEqual([]);
+});
+
+test('the trim of a card stays with it until the end', async ({ person }) => {
+  const ana = await person('Ana');
+  await ana.startBoard();
+  const { page } = ana;
+  await page.getByRole('button', { name: 'Board settings' }).click();
+  await page.getByText('Halloween', { exact: true }).click();
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await writeNote(ana, 500, 300, 'boo');
+  await page.waitForTimeout(1500);
+  await page.mouse.click(500, 300);
+  const spider = await page.evaluate(async () => {
+    const height = (element: Element) => {
+      const { content, transform } = getComputedStyle(element, '::after');
+      return content === 'none' ? null : new DOMMatrix(transform).f;
+    };
+    const before = height(document.querySelector('.item[data-item]')!);
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+    await new Promise(requestAnimationFrame);
+    return { before, after: height(document.querySelector('main [inert]')!) };
+  });
+  // It hangs on a thread and moves slowly, so it is almost where it was.
+  expect(spider.before).toBeGreaterThan(-10.9);
+  expect(Math.abs(spider.after! - spider.before!)).toBeLessThan(1.5);
+});
