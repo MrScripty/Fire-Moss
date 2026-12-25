@@ -11,7 +11,9 @@ export interface EditorProps {
 type Load = () => Promise<{ default: Component<EditorProps> }>;
 
 /** Loaded when they are first used, as many people never edit a file. */
-export const EDITORS: Partial<Record<FileLikeType, Load>> = {};
+export const EDITORS: Partial<Record<FileLikeType, Load>> = {
+  image: () => import('../components/editors/image/ImageEditor.svelte'),
+};
 
 /** The file that editing this item is about: itself, or what a gallery shows. */
 export function editable(item: Item): FileLike | null {

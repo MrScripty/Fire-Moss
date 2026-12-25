@@ -1,6 +1,6 @@
 /** The shared document behind a board, and every way the app changes it. */
 import * as Y from 'yjs';
-import { rowLayout, type Point } from '../canvas/geometry';
+import { rowLayout, type Point, type Rect } from '../canvas/geometry';
 import { gridFrom, tableFromText, tableOf, toMarkdownTable, type Cells } from '../sheet/grid';
 import { finite, oneOf } from '../decode';
 import {
@@ -453,16 +453,25 @@ export class Board {
 
   /**
    * Puts a file in the place of an item's current one, which is kept as an
-   * earlier version. Returns whether there was anything to change.
+   * earlier version. `place` is for a file of another shape, and changes in the
+   * same step. Returns whether there was anything to change.
    */
-  addVersion(id: string, file: FileFields, again: string | null = null): boolean {
+  addVersion(
+    id: string,
+    file: FileFields,
+    again: string | null = null,
+    place: Partial<Rect> = {},
+  ): boolean {
     const item = this.get(id);
     const entry = this.#items.get(id);
     if (!item || !isFileLike(item) || !entry || isSameFile(item, file)) return false;
     // Not undone together with the new version: by then, someone else's may follow it.
     this.#transient(() => keepCurrent(entry, item));
     this.checkpoint();
-    this.#edit(() => putVersion(entry, item, file, this.author, again));
+    this.#edit(() => {
+      putVersion(entry, item, file, this.author, again);
+      this.#patch(id, place);
+    });
     this.checkpoint();
     return true;
   }
