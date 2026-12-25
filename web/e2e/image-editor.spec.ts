@@ -163,7 +163,11 @@ async function graphicsCard(page: Page, there: boolean): Promise<void> {
       kind: string,
       options?: object,
     ) => RenderingContext | null;
-    HTMLCanvasElement.prototype.getContext = function (kind: string, options?: object) {
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      kind: string,
+      options?: object,
+    ) {
       if (!kind.startsWith('webgl')) return original.call(this, kind, options);
       const { failIfMajorPerformanceCaveat: _, ...rest } = (options ??
         {}) as WebGLContextAttributes;
