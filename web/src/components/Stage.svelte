@@ -36,6 +36,7 @@
   import Backdrop from './Backdrop.svelte';
   import CommentLayer from './comments/CommentLayer.svelte';
   import Cursors from './Cursors.svelte';
+  import ItemEffects from './ItemEffects.svelte';
   import ItemView from './ItemView.svelte';
   import SelectionFrame from './SelectionFrame.svelte';
   import DropHalves from './versions/DropHalves.svelte';
@@ -322,7 +323,9 @@
     panning = false;
     const current = gesture;
     gesture = null;
+    workspace.announcer.draft = draft;
     current?.[how]();
+    workspace.announcer.draft = null;
   }
 
   function onwheel(event: WheelEvent) {
@@ -609,6 +612,7 @@
   </div>
 
   <AreaTitles />
+  <ItemEffects />
   <SelectionFrame target={draft?.kind === 'shape' ? draft.target : null} />
   {#if !workspace.presenting.active}
     <CommentLayer />

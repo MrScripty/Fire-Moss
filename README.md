@@ -64,8 +64,10 @@ around. Changes made apart are merged when people meet again. Two things follow 
 Double-click writes a note, the wheel or the middle button pans, Ctrl+wheel zooms and holding space
 drags the board. The theme and the background are under **Board settings**: the theme only changes what
 you see yourself, and the background is the same for everyone on the board. If it moves, you can keep it
-still on your own screen; it starts still if your system asks for less motion. Hover over a tool to see its
-key.
+still on your own screen; it starts still if your system asks for less motion. What is added to the board
+settles in a puff of spores and what is deleted burns away, with snow, red paper or bats on holidays. Undo
+works while it burns, and under **Effects on my screen** you can turn this off for yourself. Hover over a
+tool to see its key.
 
 - **Diagrams:** drag from a green dot beside a shape to pull out an arrow. Let go on another item to
   connect them, or on an empty spot to add the next shape. Double-click a shape or arrow to label it.
@@ -291,8 +293,9 @@ Why it is built this way is recorded in `docs/decisions`:
 [comments](docs/decisions/0006-comments.md),
 [versions of files](docs/decisions/0007-versions-of-files.md),
 [board history](docs/decisions/0008-board-history.md),
-[finding your way on a large board](docs/decisions/0009-finding-your-way.md) and
-[lending AI models to the board](docs/decisions/0010-lending-models.md).
+[finding your way on a large board](docs/decisions/0009-finding-your-way.md),
+[lending AI models to the board](docs/decisions/0010-lending-models.md) and
+[items that come and go](docs/decisions/0012-items-that-come-and-go.md).
 
 ### Publishing
 
