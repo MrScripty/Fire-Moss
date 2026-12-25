@@ -217,6 +217,7 @@
   // Sounds
 
   function expect(source: Source, at: number, track: string | null) {
+    desk.sounds.retry(source.asset);
     desk.expected.set(source, { at: Math.round(at), track });
   }
 

@@ -66,6 +66,11 @@ export class Sounds {
     });
   }
 
+  /** There can be enough room for a file by now that was refused before. */
+  retry(asset: string): void {
+    if (this.#decoded.get(asset)?.status === 'failed') this.#decoded.delete(asset);
+  }
+
   async #decode({ asset, name, mime }: Source, blob: Blob): Promise<Decoded> {
     // Asked first, because decoding cannot be stopped once it takes too much.
     const seconds = await durationOf(blob, mime);
