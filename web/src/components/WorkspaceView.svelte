@@ -1,6 +1,5 @@
 <script lang="ts">
   import { setWorkspace } from '../lib/context';
-  import { effects } from '../lib/effects/effects.svelte';
   import { greet } from '../lib/effects/sounds';
   import type { Workspace } from '../lib/workspace.svelte';
   import Arrival from './Arrival.svelte';
@@ -33,7 +32,8 @@
   const { comments, history } = props.workspace;
   /** Browsers let the page be heard from the first click or key on. */
   function welcome() {
-    if (effects.today && !props.workspace.quiet) void greet(effects.today);
+    const { holiday, quiet } = props.workspace;
+    if (holiday && !quiet) void greet(holiday);
   }
 
   // All are in the same place, so the one opened last wins.

@@ -14,6 +14,19 @@ describe('backdrop', () => {
     expect(theirs.backdrop).toBe('grid');
   });
 
+  it('says for which celebration it was chosen, also after a choice where that is over', () => {
+    const [mine, theirs] = [new Board(), new Board()];
+    expect(mine.holidayAside).toBeNull();
+    mine.setBackdrop('grid', 'christmas-2026');
+    mine.setBackdrop('rain');
+    Y.applyUpdate(theirs.doc, Y.encodeStateAsUpdate(mine.doc));
+    expect([theirs.backdrop, theirs.holidayAside]).toEqual(['rain', 'christmas-2026']);
+    for (const strange of [7, null, {}, 'x'.repeat(1000)]) {
+      theirs.doc.getMap('meta').set('holidayAside', strange);
+      expect(theirs.holidayAside).toBeNull();
+    }
+  });
+
   it('is the first one on boards without a choice, or with one we do not know', () => {
     const board = new Board();
     expect(board.backdrop).toBe(BACKDROPS[0]);

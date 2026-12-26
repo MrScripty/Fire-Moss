@@ -2,7 +2,7 @@
 import * as Y from 'yjs';
 import { rowLayout, type Point, type Rect } from '../canvas/geometry';
 import { gridFrom, tableFromText, tableOf, toMarkdownTable, type Cells } from '../sheet/grid';
-import { finite, oneOf } from '../decode';
+import { finite, oneOf, text } from '../decode';
 import {
   copyArrangement,
   saveState,
@@ -190,6 +190,11 @@ export class Board {
     return oneOf(this.#meta.get('backdrop'), BACKDROPS) ?? BACKDROPS[0];
   }
 
+  /** The celebration during which the backdrop was chosen, and so goes before it. */
+  get holidayAside(): string | null {
+    return text(this.#meta.get('holidayAside'), 40);
+  }
+
   /** Calls back with the ids of items that were added, changed or removed. */
   onItems(callback: (ids: Set<string>, by: ChangedBy) => void): () => void {
     const observer = (
@@ -220,8 +225,13 @@ export class Board {
     this.doc.transact(() => this.#meta.set('title', title.slice(0, MAX_TITLE)), TRANSIENT);
   }
 
-  setBackdrop(backdrop: Backdrop): void {
-    this.doc.transact(() => this.#meta.set('backdrop', backdrop), TRANSIENT);
+  /** On a holiday, the backdrop takes its place for the rest of that celebration. */
+  setBackdrop(backdrop: Backdrop, celebration: string | null = null): void {
+    this.doc.transact(() => {
+      this.#meta.set('backdrop', backdrop);
+      // Where the holiday is over already, others may still have it, put aside.
+      if (celebration) this.#meta.set('holidayAside', celebration);
+    }, TRANSIENT);
   }
 
   add(item: NewItem, id: string = crypto.randomUUID()): string {

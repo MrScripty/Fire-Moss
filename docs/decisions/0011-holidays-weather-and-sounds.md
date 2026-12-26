@@ -17,8 +17,15 @@ day. The eves of Christmas and Lunar New Year count. The dates of Lunar New Year
 (`effects/occasion.ts`), because browsers calculate some of them wrong.
 
 **Holidays and weather can also be chosen for the board at any time.** They are new names in `meta.backdrop`
-([record 2](0002-content-on-the-board.md)). Today's holiday goes before the chosen one, which decides trim and
-sounds too. A look at an earlier state of the board shows the board's own background, without today's holiday.
+([record 2](0002-content-on-the-board.md)). A look at an earlier state of the board shows the board's own
+background, without today's holiday.
+
+**What came last goes first.** Today's holiday goes before a background from an earlier day. A background
+chosen on the holiday goes before that holiday, for everyone, and decides trim and sounds too. At first the
+holiday always won, and choosing a background seemed to do nothing. The choice is stored with the name of the
+celebration that it replaces (`meta.holidayAside`, such as `christmas-2026`) and not with a time, so that it
+holds on the eve and the day, in every time zone, and not the year after. Older pages do not know that name
+and go on showing the holiday.
 
 **Scenes are painted, not filmed** (`canvas/scenes`). The sky is a CSS gradient, and everything else is drawn on
 one canvas from the time alone, so that a scene that is kept still is a finished picture. Hills, trees and the
@@ -54,6 +61,6 @@ after the first click or key, since browsers allow no sound before that.
 - **Older pages show Mist** for a board with one of the new backgrounds, and keep what is stored.
 - When cards touch or overlap, the trim of the upper one lies over the edge of the one below, like its shadow.
 - On screens with more pixels than 1920 × 1080, scenes are slightly soft.
-- Two people on the same board can see different backgrounds on a holiday.
+- Two people on the same board can see different backgrounds on a holiday, until someone chooses one.
 - Someone has to add dates for Lunar New Year after 2050.
 - A new holiday needs a date, a scene, trim and three sounds. A new kind of weather needs only a scene.

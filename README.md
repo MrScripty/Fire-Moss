@@ -103,8 +103,9 @@ tool to see its key.
 
 - **Holidays:** on Christmas, Lunar New Year and Halloween, and on the eve of the first two, your own screen
   gets a scene, trim around the cards and a short greeting. The board itself does not change, and afterwards
-  you see its background again. **Board settings → Effects on my screen** turns this off, and the sounds too.
-  A holiday can also be chosen as the background for everyone, on any day.
+  you see its background again. A background that someone chooses on the day takes the holiday's place for
+  everyone, until the next holiday. **Board settings → Effects on my screen** turns dressing up off for
+  yourself, and the sounds too. A holiday can also be chosen as the background for everyone, on any day.
 
 - **Diagrams:** drag from a green dot beside a shape to pull out an arrow. Let go on another item to
   connect them, or on an empty spot to add the next shape. Double-click a shape or arrow to label it.

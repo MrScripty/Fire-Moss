@@ -1,7 +1,7 @@
 /** Which effects someone wants on their own screen, and which occasion it is today. */
 import { MediaQuery } from 'svelte/reactivity';
 import { isRecord } from '../decode';
-import { occasionOn, type Occasion } from './occasion';
+import { celebrationOn, occasionOn, type Occasion } from './occasion';
 
 const KEY = 'fire-moss:effects';
 /** How often to see whether a new day has begun. */
@@ -37,10 +37,16 @@ function stored(): Choices {
 class Effects {
   #reduced = new MediaQuery('prefers-reduced-motion: reduce');
   #choices = $state.raw(stored());
-  #today = $state.raw(occasionOn(new Date()));
+  #today = $state.raw<Occasion | null>(null);
+  #celebration = $state.raw<string | null>(null);
 
   constructor() {
-    const look = () => (this.#today = occasionOn(new Date()));
+    const look = () => {
+      const now = new Date();
+      this.#today = occasionOn(now);
+      this.#celebration = celebrationOn(now);
+    };
+    look();
     setInterval(look, DAY_CHECK_MS);
     // Browsers may have paused the page overnight.
     document.addEventListener('visibilitychange', look);
@@ -87,6 +93,11 @@ class Effects {
   /** The occasion to dress up for by itself, or null. */
   get today(): Occasion | null {
     return this.holidays ? this.#today : null;
+  }
+
+  /** The holiday of this year that it is today, whether or not this person dresses up for it. */
+  get celebration(): string | null {
+    return this.#celebration;
   }
 }
 

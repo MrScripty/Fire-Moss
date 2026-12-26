@@ -1,11 +1,15 @@
 <script lang="ts">
   import { HOLIDAYS, MOVING, STILL, WEATHER, type Backdrop as Kind } from '../lib/board/backdrop';
-  import { effects } from '../lib/effects/effects.svelte';
+  import type { Occasion } from '../lib/effects/occasion';
   import { motion } from '../lib/motion.svelte';
   import Backdrop from './Backdrop.svelte';
 
   /** Someone who may only look can still keep the background from moving. */
-  let { chosen = $bindable(), canChoose }: { chosen: Kind; canChoose: boolean } = $props();
+  let {
+    chosen = $bindable(),
+    holiday,
+    canChoose,
+  }: { chosen: Kind; holiday: Occasion | null; canChoose: boolean } = $props();
 
   const NAMES: Record<Kind, string> = {
     mist: 'Mist',
@@ -37,10 +41,11 @@
 <fieldset aria-describedby={canChoose ? 'backdrop-today backdrop-help' : undefined}>
   <legend>Board background</legend>
   {#if canChoose}
-    {#if effects.today}
+    {#if holiday}
       <p id="backdrop-today" class="today">
-        It is {NAMES[effects.today]}, so that is what you see. The board’s own background comes back
-        when the holiday is over, or now if you turn off dressing up below.
+        It is {NAMES[holiday]}, so the board is dressed up until the holiday is over. Choose another
+        background to change that for everyone, or turn off dressing up below to change it only for
+        you.
       </p>
     {/if}
     {#each GROUPS as { name, kinds } (name)}

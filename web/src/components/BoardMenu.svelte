@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getWorkspace } from '../lib/context';
   import { savedRelayUrl, saveRelayUrl } from '../lib/net/settings';
+  import type { Backdrop } from '../lib/board/backdrop';
   import { COLORS } from '../lib/board/presence.svelte';
   import { fileName, saveBlob } from '../lib/save';
   import { saveProfile } from '../lib/storage';
@@ -16,9 +17,8 @@
   let dialog: HTMLDialogElement;
   let name = $state('');
   let color = $state('');
-  let backdrop = $state(workspace.backdrop);
-  /** Tells a choice made here from one that someone else made meanwhile. */
-  let backdropBefore = workspace.backdrop;
+  /** Chosen here and not saved yet. Until then the picker shows what is on the screen. */
+  let picked = $state<Backdrop | null>(null);
   let relay = $state('');
   let relayError = $state('');
   let saving = $state(false);
@@ -29,7 +29,7 @@
 
   export function open() {
     ({ name, color } = workspace.profile);
-    backdrop = backdropBefore = workspace.backdrop;
+    picked = null;
     relay = savedRelayUrl();
     relayError = '';
     themeBefore = theme.current;
@@ -50,7 +50,7 @@
     const profile = { name: name.trim() || workspace.profile.name, color };
     saveProfile(profile);
     workspace.setProfile(profile);
-    if (backdrop !== backdropBefore) workspace.board.setBackdrop(backdrop);
+    if (picked && picked !== workspace.scenery) workspace.chooseBackdrop(picked);
     themeBefore = theme.current;
     motionBefore = motion.chosen;
     effectsBefore = effects.chosen;
@@ -104,7 +104,11 @@
     </fieldset>
 
     <ThemePicker />
-    <BackdropPicker bind:chosen={backdrop} canChoose={workspace.canEdit} />
+    <BackdropPicker
+      bind:chosen={() => picked ?? workspace.scenery, (kind) => (picked = kind)}
+      holiday={workspace.holiday}
+      canChoose={workspace.canEdit}
+    />
     <EffectsPicker />
 
     <div class="field">
