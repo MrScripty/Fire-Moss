@@ -38,24 +38,62 @@ test('on Christmas the screen dresses up by itself, for who wants that, and only
   await shown(ben, 'mist');
   await expect(trim(ben)).not.toHaveAttribute('data-trim');
 
-  // Settings say why the chosen background is not the one on screen, and it can be had back.
+  // Settings say why, and turning it off for oneself leaves the board as it is.
   await settings(ana).click();
-  await expect(ana.page.getByRole('radio', { name: 'Mist' })).toBeChecked();
+  await expect(ana.page.getByRole('radio', { name: 'Christmas' })).toBeChecked();
   await expect(ana.page.getByText('It is Christmas')).toBeVisible();
-  await ana.page.getByText('Grid', { exact: true }).click();
-  await save(ana);
-  await shown(ben, 'grid');
-  await shown(ana, 'christmas');
-  await settings(ana).click();
   await ana.page.getByRole('checkbox', { name: /^Dress up on/ }).uncheck();
   await expect(ana.page.getByText('It is Christmas')).toHaveCount(0);
-  await shown(ana, 'grid');
+  await expect(ana.page.getByRole('radio', { name: 'Mist' })).toBeChecked();
+  await shown(ana, 'mist');
   await ana.page.getByRole('button', { name: 'Cancel' }).click();
   await shown(ana, 'christmas');
 
   await becomes(ana, '2026-12-26T00:01:00');
-  await shown(ana, 'grid');
+  await shown(ana, 'mist');
   await expect(trim(ana)).not.toHaveAttribute('data-trim');
+});
+
+test('a background chosen on a holiday takes its place for everyone, until the next one', async ({
+  person,
+}) => {
+  const [ana, ben] = [
+    await person('Ana', { holidays: true }),
+    await person('Ben', { holidays: true }),
+  ];
+  for (const someone of [ana, ben]) {
+    await someone.page.clock.setSystemTime(new Date('2026-12-24T20:00:00'));
+  }
+  await ana.startBoard();
+  await ben.join(await ana.inviteLink());
+  await ana.sees(ben);
+  await writeNote(ana, 'Mulled wine');
+  await expect(note(ben)).toBeVisible();
+  for (const someone of [ana, ben]) await shown(someone, 'christmas');
+
+  // Mist is what the board has already. Choosing it still has to show it.
+  for (const name of ['Mist', 'Grid']) {
+    await settings(ana).click();
+    await ana.page.getByText(name, { exact: true }).click();
+    await save(ana);
+    for (const someone of [ana, ben]) {
+      await shown(someone, name.toLowerCase());
+      await expect(trim(someone)).not.toHaveAttribute('data-trim');
+    }
+  }
+  await settings(ana).click();
+  await expect(ana.page.getByRole('radio', { name: 'Grid' })).toBeChecked();
+  await expect(ana.page.getByText('It is Christmas')).toHaveCount(0);
+  await ana.page.getByRole('button', { name: 'Cancel' }).click();
+
+  await becomes(ana, '2026-12-25T09:00:00');
+  await shown(ana, 'grid');
+  await ana.page.reload();
+  await shown(ana, 'grid');
+  await becomes(ana, '2027-10-31T09:00:00');
+  await shown(ana, 'halloween');
+  await becomes(ana, '2027-12-24T09:00:00');
+  await shown(ana, 'christmas');
 });
 
 test('a holiday chosen for the board reaches everyone, and never gets in the way', async ({

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { occasionOn } from '../src/lib/effects/occasion';
+import { celebrationOn, occasionOn } from '../src/lib/effects/occasion';
 
 /** At noon where the test runs, or at the given hour. */
 const on = (day: string, time = '12:00') => occasionOn(new Date(`${day}T${time}:00`));
@@ -32,6 +32,17 @@ describe('occasions', () => {
   it('lasts from midnight to midnight', () => {
     expect(on('2026-12-24', '00:00')).toBe('christmas');
     expect(on('2026-12-25', '23:59')).toBe('christmas');
+  });
+
+  it('has one name on the eve and on the day, and another the year after', () => {
+    const name = (day: string) => celebrationOn(new Date(`${day}T12:00:00`));
+    expect(name('2026-12-24')).toBe('christmas-2026');
+    expect(name('2026-12-25')).toBe('christmas-2026');
+    expect(name('2027-12-24')).toBe('christmas-2027');
+    // The eve is in January, the day in February.
+    expect(name('2041-01-31')).toBe('lunar-new-year-2041');
+    expect(name('2041-02-01')).toBe('lunar-new-year-2041');
+    expect(name('2026-12-26')).toBeNull();
   });
 
   it('agrees with the calendar of the browser, unless the new moon is near midnight', () => {

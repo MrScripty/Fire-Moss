@@ -49,3 +49,12 @@ export function occasionOn(date: Date): Occasion | null {
   }
   return null;
 }
+
+/**
+ * Names the holiday of one year, such as "christmas-2026", the same on its eve,
+ * on its day and in every time zone. Boards store it, so it has to stay as it is.
+ */
+export function celebrationOn(date: Date): string | null {
+  const occasion = occasionOn(date);
+  return occasion && `${occasion}-${date.getFullYear()}`;
+}

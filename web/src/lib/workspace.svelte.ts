@@ -140,6 +140,7 @@ export class Workspace {
   /** The area a link leads to, until it is on screen. */
   destination = $state<string | null>(null);
   backdrop = $state<Backdrop>(BACKDROPS[0]);
+  #holidayAside = $state<string | null>(null);
   /** The peer whose view we mirror. */
   following = $state<string | null>(null);
   profile: Profile = $state({ name: '', color: '' });
@@ -206,14 +207,24 @@ export class Workspace {
     this.search.register(versionSource(this));
   }
 
-  /** What the board is dressed up for, on this person's screen. */
-  get occasion(): Occasion | null {
-    return effects.today ?? oneOf(this.backdrop, OCCASIONS);
+  /** The holiday that this person sees by itself, unless a background was chosen since it began. */
+  get holiday(): Occasion | null {
+    return this.#holidayAside === effects.celebration ? null : effects.today;
   }
 
-  /** What this person sees behind the items: on a holiday, not what the board has. */
+  /** What the board is dressed up for, on this person's screen. */
+  get occasion(): Occasion | null {
+    return this.holiday ?? oneOf(this.backdrop, OCCASIONS);
+  }
+
+  /** What this person sees behind the items. */
   get scenery(): Backdrop {
-    return effects.today ?? this.backdrop;
+    return this.holiday ?? this.backdrop;
+  }
+
+  /** For everyone, also in place of a holiday that it is today. */
+  chooseBackdrop(backdrop: Backdrop): void {
+    this.board.setBackdrop(backdrop, effects.celebration);
   }
 
   /** The one switch for everything in the interface that changes the board. */
@@ -345,15 +356,20 @@ export class Workspace {
     this.board.undo.on('stack-item-added', updateHistory);
     this.board.undo.on('stack-item-popped', updateHistory);
     this.title = this.board.title;
-    this.backdrop = this.board.backdrop;
+    this.#readBackdrop();
     this.#stop.push(
       this.board.onItems((ids, by) => this.announcer.tell(refresh(ids), by)),
       this.board.onDetails(() => {
         this.title = this.board.title;
-        this.backdrop = this.board.backdrop;
+        this.#readBackdrop();
         this.#remember();
       }),
     );
+  }
+
+  #readBackdrop(): void {
+    this.backdrop = this.board.backdrop;
+    this.#holidayAside = this.board.holidayAside;
   }
 
   #watchSession(): void {
